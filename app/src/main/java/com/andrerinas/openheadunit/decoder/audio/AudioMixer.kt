@@ -49,10 +49,10 @@ class AudioMixer(
 
     internal class Channel(val rate: Int, val channels: Int, multiplier: Int, val isMediaSink: Boolean,
                            val onOutputStopped: () -> Unit, matchingMode: AudioTimeCorrectionMode = AudioTimeCorrectionMode.OHU,
-                           onReady: () -> Unit = {},
+                           onReady: () -> Unit = {}, musicBufferMs: Int = MusicBufferPolicy.OFF,
                            createEngine: () -> TimeStretchEngine = { NativeTimeStretchEngine(matchingMode) }) {
         val buffer = AdaptivePcmBuffer(latencyMultiplier = multiplier, isMediaSink = isMediaSink,
-            nativeTimeCorrection = matchingMode != AudioTimeCorrectionMode.OHU)
+            nativeTimeCorrection = matchingMode != AudioTimeCorrectionMode.OHU, musicBufferMs = musicBufferMs)
         val timeStretch = if (matchingMode == AudioTimeCorrectionMode.OHU) null else
             TimeStretchWorker(matchingMode, buffer, SystemClock::elapsedRealtime, onReady,
                 { AppLog.w("Audio time correction: $it") }, createEngine)
@@ -172,14 +172,15 @@ class AudioMixer(
 
     @Synchronized internal fun registerChannel(channel: Int, sampleRate: Int, channelCount: Int,
                         latencyMultiplier: Int = audioLatencyMultiplier, isMediaSink: Boolean = false,
-                        onOutputStopped: () -> Unit = {}, allowNativeTimeCorrection: Boolean = true): Channel {
+                        onOutputStopped: () -> Unit = {}, allowNativeTimeCorrection: Boolean = true,
+                        musicBufferMs: Int = MusicBufferPolicy.OFF): Channel {
         val effectiveMode = matchingMode.forSink(isMediaSink, allowNativeTimeCorrection) {
             NativeTimeStretch.supported
         }
         if (effectiveMode != matchingMode)
             AppLog.i("Audio time correction: selected=${matchingMode.preferenceValue}, effective=ohu (non-media, AAC or unavailable native engine)")
         return Channel(sampleRate, channelCount, latencyMultiplier, isMediaSink, onOutputStopped, effectiveMode,
-            { if (feedSignal.availablePermits() == 0) feedSignal.release() }).also {
+            { if (feedSignal.availablePermits() == 0) feedSignal.release() }, musicBufferMs).also {
             channels[channel] = it
             channelSnapshot = channels.values.toTypedArray()
         }

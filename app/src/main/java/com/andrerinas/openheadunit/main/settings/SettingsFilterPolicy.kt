@@ -38,14 +38,14 @@ object SettingsFilterPolicy {
         "staticAudioFocus", "playbackFocusMode", "playbackFocusModeStaticHint", "speedVolumeMode",
         "audioStreamSettings", "useAAudioOutput", "useAacAudio", "attachHwDspEqualizer",
         "syncMediaSessionAaMetadata", "autoResumePlaybackOnReconnect",
-        "audioMatchingMode", "audioMatchingModeHint", "audioLatencyMultiplier", "audioQueueCapacity",
+        "audioMatchingMode", "audioMatchingModeHint", "audioLatencyMultiplier", "musicBuffer", "audioQueueCapacity",
         // Automation (aaExitAction is shared with CarPlay's OEM Return-to-Car icon)
         "autoConnectSettings", "raiseProjectionDuringCall", "showOverLockScreen",
         "nightOverlayWhileLocked", "lockedGestures", "allowExternalConfiguration",
         // Input (mediaKeyRouting is shared with CarPlay HID)
         "keymap", "enableRotary", "volumeKeysToPhone",
         // Theming (hideExitButton is shared with CarPlay's OEM icon)
-        "loadingScreen", "hideClock", "hidePhoneSignal", "hideBatteryLevel",
+        "loadingScreen", "hideClock", "hidePhoneSignal", "phoneBatteryPosition", "lyricsView", "hideBatteryLevel",
     )
 
     /** The head unit specific screen, which only the Advanced tab lists, also while searching. */

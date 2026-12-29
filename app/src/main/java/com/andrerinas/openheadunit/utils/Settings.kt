@@ -1467,6 +1467,16 @@ class Settings(private val context: Context) {
         get() = prefs.getString("head-unit-model", "Desktop Head Unit")!!
         set(value) { prefs.edit().putString("head-unit-model", value).apply() }
 
+    /** Timed lyrics over Android Auto. Off by default: each song's title and artist go to LRCLIB. */
+    var lyricsView: Boolean
+        get() = prefs.getBoolean("lyrics-view", false)
+        set(value) { prefs.edit().putBoolean("lyrics-view", value).apply() }
+
+    /** Where the phone's battery percentage is drawn; see PhoneBatteryPlacement. */
+    var phoneBatteryPosition: Int
+        get() = com.andrerinas.openheadunit.view.PhoneBatteryPlacement.sanitize(prefs.getInt("phone-battery-position", com.andrerinas.openheadunit.view.PhoneBatteryPlacement.DEFAULT))
+        set(value) { prefs.edit().putInt("phone-battery-position", value).apply() }
+
     var hideBatteryLevel: Boolean
         get() = prefs.getBoolean("hide-battery-level", false)
         set(value) { prefs.edit().putBoolean("hide-battery-level", value).apply() }
@@ -1929,6 +1939,12 @@ class Settings(private val context: Context) {
     var audioLatencyMultiplier: Int
         get() = prefs.getInt("audio-latency-multiplier", com.andrerinas.openheadunit.decoder.audio.AudioJitterBufferPolicy.DEFAULT_MULTIPLIER)
         set(value) { prefs.edit().putInt("audio-latency-multiplier", value).apply() }
+
+    // Separate from the latency setting so a saved low latency does not shrink the music reserve.
+    var musicBufferMs: Int
+        get() = com.andrerinas.openheadunit.decoder.audio.MusicBufferPolicy.sanitize(
+            prefs.getInt("music-buffer-ms", com.andrerinas.openheadunit.decoder.audio.MusicBufferPolicy.DEFAULT_MS))
+        set(value) { prefs.edit().putInt("music-buffer-ms", value).apply() }
 
     // Chunks the audio thread may hold before it starts dropping, or 0 for no limit. Bounded by
     // default: with no limit a link that stalls for a few hundred milliseconds hands over the

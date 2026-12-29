@@ -26,6 +26,7 @@ class BatteryStatusNotificationTest {
             assertEquals(0, control.execute(AapMessage(Channel.ID_CTR,
                 Control.ControlMsgType.MESSAGE_BATTERY_STATUS_NOTIFICATION_VALUE, notification)))
             verifyNoInteractions(transport)
+            assertEquals(42, PhoneBattery.level.value)
             assertTrue(errors.toString(), errors.isEmpty())
         } finally {
             AppLog.LOGGER = previous

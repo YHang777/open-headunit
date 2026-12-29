@@ -496,6 +496,11 @@ class CommManager(
                 _transport?.aapAudio?.sessionConfig?.enabled == true) acceptedWirelessSession else null
         }
 
+    /** The phone's address in this session and ours, or null over USB, Nearby and Self Mode. */
+    internal val phoneRoute: com.andrerinas.openheadunit.aap.PhoneLink.Route?
+        get() = (_connection as? SocketProjectionConnection)
+            ?.takeIf { _connectionState.value is ConnectionState.TransportStarted }?.phoneRoute
+
     /** `true` when this session, or the attempt in flight, runs over a USB cable. */
     val isUsbSession: Boolean
         get() = _connection is AbstractUsbProjectionConnection

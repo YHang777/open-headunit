@@ -242,6 +242,7 @@ class SettingsFragment : Fragment() {
     private var pendingAutoRequestUsbPermission by pending::autoRequestUsbPermission
     private var pendingUsbWirelessDongle by pending::usbWirelessDongle
     private var pendingAudioQueueCapacity by pending::audioQueueCapacity
+    private var pendingMusicBufferMs by pending::musicBufferMs
     private var pendingShowToastMessages by pending::showToastMessages
     private var pendingScreenOrientation by pending::screenOrientation
     private var pendingAppLanguage by pending::appLanguage
@@ -331,6 +332,8 @@ class SettingsFragment : Fragment() {
     private var pendingSystemVolumeOffset by pending::systemVolumeOffset
 
     private var pendingHideBatteryLevel by pending::hideBatteryLevel
+    private var pendingLyricsView by pending::lyricsView
+    private var pendingPhoneBatteryPosition by pending::phoneBatteryPosition
     private var pendingHidePhoneSignal by pending::hidePhoneSignal
     private var pendingHideClock by pending::hideClock
     private var pendingHideExitButton by pending::hideExitButton
@@ -756,6 +759,7 @@ class SettingsFragment : Fragment() {
         pendingSpeedVolumeMode?.let { if (it != settings.speedVolumeMode) settings.speedVolumeMode = it }
         pendingAudioLatencyMultiplier?.let { if (it != settings.audioLatencyMultiplier) settings.audioLatencyMultiplier = it }
         pendingAudioTimeCorrectionMode?.let { if (it != settings.audioMatchingMode) settings.audioMatchingMode = it }
+        pendingMusicBufferMs?.let { if (it != settings.musicBufferMs) settings.musicBufferMs = it }
         pendingAudioQueueCapacity?.let { if (it != settings.audioQueueCapacity) settings.audioQueueCapacity = it }
         pendingShowToastMessages?.let { if (it != settings.showToastMessages) settings.showToastMessages = it }
         pendingScreenOrientation?.let { if (it != settings.screenOrientation) settings.screenOrientation = it }
@@ -861,6 +865,8 @@ class SettingsFragment : Fragment() {
         pendingInsetRight?.let { if (it != settings.insetRight) settings.insetRight = it }
         pendingInsetBottom?.let { if (it != settings.insetBottom) settings.insetBottom = it }
         pendingHidePhoneSignal?.let { if (it != settings.hidePhoneSignal) settings.hidePhoneSignal = it }
+        pendingLyricsView?.let { if (it != settings.lyricsView) settings.lyricsView = it }
+        pendingPhoneBatteryPosition?.let { if (it != settings.phoneBatteryPosition) settings.phoneBatteryPosition = it }
         pendingHideBatteryLevel?.let { if (it != settings.hideBatteryLevel) settings.hideBatteryLevel = it }
         pendingHideClock?.let { if (it != settings.hideClock) settings.hideClock = it }
         pendingHideExitButton?.let { if (it != settings.hideExitButton) settings.hideExitButton = it }
@@ -945,6 +951,7 @@ class SettingsFragment : Fragment() {
                           pendingAudioLatencyMultiplier != settings.audioLatencyMultiplier ||
                           pendingAudioTimeCorrectionMode != settings.audioMatchingMode ||
                           pendingAudioQueueCapacity != settings.audioQueueCapacity ||
+                          pendingMusicBufferMs != settings.musicBufferMs ||
                           pendingInsetLeft != settings.insetLeft ||
                           pendingInsetTop != settings.insetTop ||
                           pendingInsetRight != settings.insetRight ||
@@ -2406,6 +2413,27 @@ class SettingsFragment : Fragment() {
         ))
 
         items.add(SettingItem.SettingEntry(
+            stableId = "musicBuffer",
+            nameResId = R.string.music_buffer,
+            descriptionResId = R.string.music_buffer_description,
+            value = if (pendingMusicBufferMs == 0) "Off" else "${pendingMusicBufferMs} ms",
+            onClick = { _ ->
+                val options = arrayOf("Off (use latency setting)", "500 ms", "1000 ms (default)", "1500 ms", "2000 ms (very weak Wi-Fi)")
+                val values = com.andrerinas.openheadunit.decoder.audio.MusicBufferPolicy.PRESETS_MS
+                val currentIndex = values.indexOf(pendingMusicBufferMs ?: com.andrerinas.openheadunit.decoder.audio.MusicBufferPolicy.DEFAULT_MS).coerceAtLeast(0)
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.music_buffer)
+                    .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+                        pendingMusicBufferMs = values[which]
+                        checkChanges()
+                        dialog.dismiss()
+                        updateSettingsList()
+                    }
+                    .show()
+            }
+        ))
+
+        items.add(SettingItem.SettingEntry(
             stableId = "audioQueueCapacity",
             nameResId = R.string.audio_queue_capacity,
             helpResId = R.string.audio_queue_capacity_help,
@@ -2884,6 +2912,37 @@ class SettingsFragment : Fragment() {
                 pendingHidePhoneSignal = isChecked
                 checkChanges()
                 updateSettingsList()
+            }
+        ))
+
+        items.add(SettingItem.ToggleSettingEntry(
+            stableId = "lyricsView",
+            nameResId = R.string.lyrics_view,
+            descriptionResId = R.string.lyrics_view_description,
+            isChecked = pendingLyricsView ?: settings.lyricsView,
+            onCheckedChanged = { isChecked ->
+                pendingLyricsView = isChecked
+                checkChanges()
+                updateSettingsList()
+            }
+        ))
+
+        val batteryPositions = arrayOf("Off", "Beside the battery icon", "Top left", "Top right", "Bottom right")
+        items.add(SettingItem.SettingEntry(
+            stableId = "phoneBatteryPosition",
+            nameResId = R.string.phone_battery_percent,
+            descriptionResId = R.string.phone_battery_percent_description,
+            value = batteryPositions[pendingPhoneBatteryPosition ?: com.andrerinas.openheadunit.view.PhoneBatteryPlacement.DEFAULT],
+            onClick = { _ ->
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.phone_battery_percent)
+                    .setSingleChoiceItems(batteryPositions, pendingPhoneBatteryPosition ?: com.andrerinas.openheadunit.view.PhoneBatteryPlacement.DEFAULT) { dialog, which ->
+                        pendingPhoneBatteryPosition = which
+                        checkChanges()
+                        dialog.dismiss()
+                        updateSettingsList()
+                    }
+                    .show()
             }
         ))
 

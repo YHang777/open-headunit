@@ -609,11 +609,12 @@ internal class AapAudio(
         val fromSetup = sinkCodecs[channel]
         val codec = fromSetup ?: defaultCodec
         val codecSource = if (fromSetup != null) "setup" else "setting"
-        AppLog.i("AudioDecoder.start: channel=$channel, stream=$stream${carUsage?.let { ", usage=${it.usage}, contentType=${it.contentType}" } ?: ""}, gain=$gain, sampleRate=${config.sampleRate}, numberOfBits=${config.numberOfBits}, numberOfChannels=${config.numberOfChannels}, codec=$codec, source=$codecSource, latencyMultiplier=$effectiveMultiplier, queueCapacity=$audioQueueCapacity, matching=${sessionConfig.matchingMode.preferenceValue}, attachHwDspEqualizer=$attachHwDspEqualizer")
+        AppLog.i("AudioDecoder.start: channel=$channel, stream=$stream${carUsage?.let { ", usage=${it.usage}, contentType=${it.contentType}" } ?: ""}, gain=$gain, sampleRate=${config.sampleRate}, numberOfBits=${config.numberOfBits}, numberOfChannels=${config.numberOfChannels}, codec=$codec, source=$codecSource, latencyMultiplier=$effectiveMultiplier, musicBufferMs=${settings.musicBufferMs}, queueCapacity=$audioQueueCapacity, matching=${sessionConfig.matchingMode.preferenceValue}, attachHwDspEqualizer=$attachHwDspEqualizer")
         audioDecoder.start(channel, stream, config.sampleRate, config.numberOfBits, config.numberOfChannels,
             codec.isAac, gain, effectiveMultiplier, audioQueueCapacity, staticAudioFocus, attachHwDspEqualizer,
             preferAAudio = settings.useAAudioOutput, isAdts = codec == AudioSinkCodec.AAC_LC_ADTS, session = decoderSession,
-            matchingMode = sessionConfig.matchingMode, carUsage = carUsage)
+            matchingMode = sessionConfig.matchingMode, carUsage = carUsage,
+            musicBufferMs = settings.musicBufferMs)
         audioDecoder.getTrack(channel, decoderSession)?.let { track ->
             builtFormats[channel] = config
             track.setGalBufferLimit(galBufferLimits[channel])

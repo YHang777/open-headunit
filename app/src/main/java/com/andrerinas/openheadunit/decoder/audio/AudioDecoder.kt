@@ -166,7 +166,9 @@ class AudioDecoder {
         isAdts: Boolean = false,
         session: PlaybackSession = activeSession,
         matchingMode: AudioTimeCorrectionMode = AudioTimeCorrectionMode.OHU,
-        carUsage: AudioRoutingPolicy.CarUsage? = null
+        carUsage: AudioRoutingPolicy.CarUsage? = null,
+        /** Deeper reserve for the music sink only; see [MusicBufferPolicy]. */
+        musicBufferMs: Int = MusicBufferPolicy.OFF
     ) {
         if (!accepts(session)) return
         // This decoder is reused across connections. Retiring owners must keep their session's
@@ -215,7 +217,8 @@ class AudioDecoder {
                 onPcmActivity = { callbacks.activity(channel, owner) },
                 playbackOwner = owner,
                 onOwnerRetired = retireOwner,
-                isAdts = isAdts
+                isAdts = isAdts,
+                musicBufferMs = musicBufferMs
             ).also { candidate = it }
             if (!track.isOutputOwnerAlive() || !owner.publishIfActive {
                 callbacks.registered(channel, owner)

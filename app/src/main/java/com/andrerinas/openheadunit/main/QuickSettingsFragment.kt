@@ -127,6 +127,14 @@ class QuickSettingsFragment : DialogFragment() {
         ))
 
         items.add(SettingItem.SettingEntry(
+            stableId = "musicBuffer",
+            nameResId = R.string.music_buffer,
+            descriptionResId = R.string.music_buffer_description,
+            value = if (settings.musicBufferMs == 0) "Off" else "${settings.musicBufferMs} ms",
+            onClick = { showMusicBufferDialog() }
+        ))
+
+        items.add(SettingItem.SettingEntry(
             stableId = "audioQueueCapacity",
             nameResId = R.string.audio_queue_capacity,
             helpResId = R.string.audio_queue_capacity_help,
@@ -425,6 +433,22 @@ class QuickSettingsFragment : DialogFragment() {
             .setTitle(R.string.audio_latency_multiplier)
             .setSingleChoiceItems(options, currentIndex) { dialog, which ->
                 settings.audioLatencyMultiplier = values[which]
+                settings.commit()
+                notifyChange(needsAudioRestart = true)
+                dialog.dismiss()
+                updateSettingsList()
+            }
+            .show()
+    }
+
+    private fun showMusicBufferDialog() {
+        val options = arrayOf("Off (use latency setting)", "500 ms", "1000 ms (default)", "1500 ms", "2000 ms (very weak Wi-Fi)")
+        val values = com.andrerinas.openheadunit.decoder.audio.MusicBufferPolicy.PRESETS_MS
+        val currentIndex = values.indexOf(settings.musicBufferMs).coerceAtLeast(0)
+        MaterialAlertDialogBuilder(requireContext(), R.style.DarkAlertDialog)
+            .setTitle(R.string.music_buffer)
+            .setSingleChoiceItems(options, currentIndex) { dialog, which ->
+                settings.musicBufferMs = values[which]
                 settings.commit()
                 notifyChange(needsAudioRestart = true)
                 dialog.dismiss()

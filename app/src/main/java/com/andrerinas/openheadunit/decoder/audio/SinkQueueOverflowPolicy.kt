@@ -22,14 +22,15 @@ object SinkQueueOverflowPolicy {
     /**
      * Chunks to allow. [configuredChunks] of zero means the user asked for no limit and gets none.
      */
-    fun capacityChunks(configuredChunks: Int, chunkDurationMs: Int): Int {
+    fun capacityChunks(configuredChunks: Int, chunkDurationMs: Int,
+                       unackedWindowChunks: Int = UNACKED_WINDOW_CHUNKS): Int {
         if (configuredChunks <= 0) return 0
         val byTime = if (chunkDurationMs > 0) {
             ((MIN_QUEUE_MS + chunkDurationMs - 1) / chunkDurationMs).toInt()
         } else {
             0
         }
-        return maxOf(configuredChunks, byTime, UNACKED_WINDOW_CHUNKS)
+        return maxOf(configuredChunks, byTime, unackedWindowChunks)
     }
 
     /**

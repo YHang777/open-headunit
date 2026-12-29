@@ -4,11 +4,13 @@ package com.andrerinas.openheadunit.decoder.audio
  * packet cannot hide a codec that supplies PCM in late batches. */
 internal class AdaptiveJitterPolicy(
     private val sampleRate: Int,
-    latencyMultiplier: Int = AudioJitterBufferPolicy.DEFAULT_MULTIPLIER
+    latencyMultiplier: Int = AudioJitterBufferPolicy.DEFAULT_MULTIPLIER,
+    minimumReserveMs: Int = 0
 ) {
     // Only guide quiet-period decay. A request cannot discard PCM or override supply evidence.
     var requestedLimitMs: Long? = null
-    private val floorMs = maxOf(60L, AudioJitterBufferPolicy.targetMsFor(latencyMultiplier))
+    private val floorMs = maxOf(60L, AudioJitterBufferPolicy.targetMsFor(latencyMultiplier),
+        minimumReserveMs.toLong())
     // Keep the normal low-latency budget, but do not enforce it after the link demonstrates
     // that it cannot hold. Otherwise every 160-300ms batch is trimmed and then starves.
     private val initialCeilingMs = maxOf(150L, floorMs)

@@ -29,7 +29,8 @@ class AudioTrackWrapper(
     private val onPcmActivity: () -> Unit = {},
     internal val playbackOwner: Any = Any(),
     private val onOwnerRetired: () -> Unit = {},
-    private val isAdts: Boolean = false
+    private val isAdts: Boolean = false,
+    musicBufferMs: Int = MusicBufferPolicy.OFF
 ) {
     init {
         require(bitDepth == 16) { "The advertised audio sinks require PCM16" }
@@ -50,7 +51,8 @@ class AudioTrackWrapper(
     private val trackChannelCount = channelCount
     private val bytesPerFrame = channelCount * 2
     private val mixerChannel = mixer.registerChannel(channelId, sampleRate, channelCount,
-        audioLatencyMultiplier, isMediaSink, onOwnerRetired, allowNativeTimeCorrection = !isAac).also { it.gain = gain }
+        audioLatencyMultiplier, isMediaSink, onOwnerRetired, allowNativeTimeCorrection = !isAac,
+        musicBufferMs = musicBufferMs).also { it.gain = gain }
     private var ownerRetired = false
     @Volatile private var isRunning = true
     @Volatile private var decoder: MediaCodec? = null
@@ -92,7 +94,8 @@ class AudioTrackWrapper(
     // CSD validation restricts AAC-LC to 1024-frame access units. Queue limits describe encoded
     // input duration, not the number or size of decoded output callbacks.
     private val chunkDurationMs = SinkQueueOverflowPolicy.chunkDurationMs(1024, sampleRate)
-    private val queueCapacityChunks = SinkQueueOverflowPolicy.capacityChunks(audioQueueCapacity, chunkDurationMs)
+    private val queueCapacityChunks = SinkQueueOverflowPolicy.capacityChunks(audioQueueCapacity, chunkDurationMs,
+        if (isMediaSink) MusicBufferPolicy.unackedWindow(musicBufferMs) else SinkQueueOverflowPolicy.UNACKED_WINDOW_CHUNKS)
     @Volatile private var droppedChunksTotal = 0L
     private var saidUnboundedBacklog = false
     private val health = AudioSinkHealthMonitor(channelName(), AudioMixer.OUTPUT_SAMPLE_RATE)

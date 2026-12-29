@@ -1598,6 +1598,8 @@
     <string name="aaudio_output_help">Plays Android Auto media through AAudio, a low-latency audio output. The app uses it only on Android 9 and later. Turn it on if the sound comes later than the picture. If AAudio cannot start, the app uses its normal audio output. If the sound crackles or drops with it on, turn it off.</string>
     <string name="audio_latency_multiplier_description">Adjust audio buffer size (Lower = Less Lag, Higher = Less Stutter).</string>
     <string name="audio_latency_multiplier_help">Sets how much sound the app holds in reserve, so short gaps in the link do not cut the sound. 16x, the default, holds about 400 ms. Each step down halves it, to 25 ms at 1x. A smaller reserve cuts the delay but can stutter on a weak link. It applies to every Android Auto sound stream.</string>
+    <string name="music_buffer">Music Buffer</string>
+    <string name="music_buffer_description">Preload music so Wi-Fi gaps are not heard. Play and pause react later.</string>
     <string name="audio_queue_capacity">Audio Queue Capacity (Backpressure)</string>
     <string name="audio_queue_capacity_help">How much received audio can wait before it plays. A small queue keeps the sound close to the picture. A large queue survives short gaps in the link, but the sound can fall behind. When the queue is full, the oldest audio is dropped. Unbounded keeps all of it. The app always allows at least one second of audio.</string>
 
@@ -1928,6 +1930,14 @@
     <string name="aa174_notice_button_guide">Open Guide</string>
     <string name="hide_phone_signal_label">Hide the Phone\'s Signal</string>
     <string name="hide_phone_signal_help">Asks Android Auto not to show the phone\'s signal strength on this unit\'s screen. Some newer Android Auto versions ignore this request. Applies at the next connection.</string>
+    <string name="lyrics_view">Lyrics</string>
+    <string name="lyrics_view_description">Over the song picture. Sends each song\'s title and artist to lrclib.net.</string>
+    <string name="lyrics_waiting">Waiting for a song</string>
+    <string name="lyrics_searching">Looking for lyrics</string>
+    <string name="lyrics_none">No timed lyrics for this song</string>
+    <string name="lyrics_offline">No lyrics yet. Check the Headunit Link app on the phone.</string>
+    <string name="phone_battery_percent">Phone Battery Percentage</string>
+    <string name="phone_battery_percent_description">Shown over Android Auto. Needs the Headunit Link app on the phone.</string>
     <string name="hide_battery_level_label">Hide the Phone\'s Battery Level</string>
     <string name="hide_battery_level_help">Asks Android Auto not to show the phone\'s battery level on this unit\'s screen. Some newer Android Auto versions ignore this request. Applies at the next connection.</string>
     <string name="hide_clock_label">Hide the Clock</string>

@@ -247,6 +247,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     /** The "Night overlay while locked" setting, read when the lock state is, not on every touch event. */
     private var nightOverlayWhileLockedOn = false
     private var dimmerView: ProjectionDimmerView? = null
+    private var lyricsView: com.andrerinas.openheadunit.lyrics.LyricsView? = null
+    private var phoneBatteryView: com.andrerinas.openheadunit.view.PhoneBatteryView? = null
     private val performanceOverlay by lazy {
         PerformanceOverlay(
             settings,
@@ -773,6 +775,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     /** Applies the stored overlay lines, side and visibility; in picture-in-picture only the lines. */
     private fun applyOverlaySettings() {
         performanceOverlay.reload()
+        phoneBatteryView?.update()
         if (App.isPiPActive) return
         if (settings.showPerformanceOverlay && !performanceOverlay.isAttached) {
             attachPerformanceOverlay()
@@ -1445,6 +1448,33 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     commManager.dimState.on.collect { on -> renderDimmer(dimmer, on) }
                 }
+            }
+        }
+        lyricsView = com.andrerinas.openheadunit.lyrics.LyricsView(this, settings).also { lyrics ->
+            container.addView(lyrics, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            container.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+                if (r - l != orr - ol || b - t != ob - ot) lyrics.post { lyrics.layoutParts() }
+            }
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    lyrics.run(com.andrerinas.openheadunit.lyrics.NowPlaying.current)
+                }
+            }
+        }
+        if (settings.lyricsView || settings.phoneBatteryPosition != com.andrerinas.openheadunit.view.PhoneBatteryPlacement.OFF) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) { PhoneLink.run { commManager.phoneRoute } }
+            }
+        }
+        phoneBatteryView = com.andrerinas.openheadunit.view.PhoneBatteryView(this, settings).also { battery ->
+            container.addView(battery)
+            // Posted: changing layout params inside a layout pass would be ignored.
+            container.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->
+                if (r - l != orr - ol || b - t != ob - ot) battery.post { battery.update() }
+            }
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.STARTED) { PhoneBattery.level.collect(battery::show) }
             }
         }
         placeDimmer()
@@ -2517,7 +2547,11 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             findViewById<View>(R.id.loading_overlay)?.visibility = View.GONE
             stopCustomLoadingMedia()
             performanceOverlay.setVisible(false)
+            phoneBatteryView?.setHiddenByHost(true)
+            lyricsView?.setHiddenByHost(true)
         } else {
+            phoneBatteryView?.setHiddenByHost(false)
+            lyricsView?.setHiddenByHost(false)
             // Restore UI if needed
             performanceOverlay.setVisible(settings.showPerformanceOverlay)
             setFullscreen()
@@ -3493,6 +3527,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         }
 
         projectionView.addCallback(this)
+        lyricsView?.bringToFront()
+        phoneBatteryView?.bringToFront()
         placeDimmer()
         performanceOverlay.bringToFront()
         nightOverlay?.takeIf { it.visibility == View.VISIBLE }?.bringToFront()

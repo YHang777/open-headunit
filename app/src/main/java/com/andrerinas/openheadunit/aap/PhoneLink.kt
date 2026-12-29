@@ -1,0 +1,135 @@
+package com.andrerinas.openheadunit.aap
+
+import com.andrerinas.openheadunit.utils.AppLog
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONException
+import org.json.JSONObject
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Talks to the Headunit Link app on the phone, over the network Android Auto already uses. The phone
+ * tells its battery level and looks lyrics up with its own internet, so this unit needs none.
+ * One JSON object per line. Without that app the port is closed and nothing else changes.
+ */
+object PhoneLink {
+    const val PORT = 5291
+    private const val CONNECT_MS = 4000
+    // The phone repeats its battery level every minute, so longer silence is a dead link.
+    private const val SILENCE_MS = 150_000
+    private const val RETRY_MS = 20_000L
+    private const val FIRST_RETRY_MS = 2000L
+    private const val ANSWER_SECONDS = 25L
+
+    data class Route(val phone: InetAddress, val local: InetAddress?)
+    class Found(val durationSeconds: Double, val synced: String)
+
+    private val _connected = MutableStateFlow(false)
+    val connected = _connected.asStateFlow()
+    @Volatile private var socket: Socket? = null
+    private val ids = AtomicInteger()
+    private val waiting = ConcurrentHashMap<Int, ArrayBlockingQueue<JSONObject>>()
+
+    /** Keeps the link up until cancelled. */
+    suspend fun run(route: () -> Route?) {
+        var wait = FIRST_RETRY_MS
+        while (true) {
+            val route = route()
+            // At first the phone may not know yet that it is in a car, so the early tries come quickly.
+            if (route == null || session(route)) wait = FIRST_RETRY_MS
+            delay(wait)
+            if (route != null) wait = (wait * 3 / 2).coerceAtMost(RETRY_MS)
+        }
+    }
+
+    /** True if the phone app answered. */
+    private suspend fun session(route: Route): Boolean = coroutineScope {
+        var answered = false
+        val link = Socket()
+        // Closing is what ends a blocked connect or read.
+        val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { try { link.close() } catch (_: IOException) { } }
+        }
+        withContext(Dispatchers.IO) {
+            try {
+                // The session's own address picks its interface when the unit has several.
+                route.local?.takeUnless { it.isAnyLocalAddress }?.let {
+                    try { link.bind(InetSocketAddress(it, 0)) } catch (_: IOException) { }
+                }
+                link.connect(InetSocketAddress(route.phone, PORT), CONNECT_MS)
+                link.soTimeout = SILENCE_MS
+                link.tcpNoDelay = true
+                val lines = link.getInputStream().bufferedReader(Charsets.UTF_8)
+                while (true) {
+                    val line = lines.readLine() ?: break
+                    ensureActive()
+                    receive(JSONObject(line), link)
+                    answered = true
+                }
+            } catch (e: IOException) {
+                AppLog.d("Phone link: ${e.message}")
+            } catch (e: JSONException) {
+                AppLog.w("Phone link: unexpected data")
+            } finally {
+                if (socket === link) {
+                    AppLog.i("Phone link: closed")
+                    socket = null
+                    _connected.value = false
+                    PhoneBattery.clear()
+                }
+            }
+        }
+        closer.cancel()
+        answered
+    }
+
+    private fun receive(message: JSONObject, link: Socket) {
+        if (message.has("battery")) {
+            val level = message.getInt("battery")
+            if (PhoneBattery.level.value != level) AppLog.i("Phone battery: $level%")
+            PhoneBattery.report(level)
+            if (socket !== link) {
+                AppLog.i("Phone link: connected")
+                socket = link
+                _connected.value = true
+            }
+        }
+        if (message.has("id")) waiting[message.getInt("id")]?.offer(message)
+    }
+
+    /** The closest recording the phone finds, or null for none. Blocks; throws without an answer. */
+    fun findLyrics(title: String, artist: String, durationSeconds: Int): Found? {
+        val link = socket ?: throw IOException("no phone link")
+        val id = ids.incrementAndGet()
+        val answer = ArrayBlockingQueue<JSONObject>(1)
+        waiting[id] = answer
+        try {
+            val request = JSONObject().put("id", id).put("title", title).put("artist", artist).put("seconds", durationSeconds)
+            synchronized(this) {
+                link.getOutputStream().apply { write((request.toString() + "\n").toByteArray(Charsets.UTF_8)); flush() }
+            }
+            val reply = answer.poll(ANSWER_SECONDS, TimeUnit.SECONDS) ?: throw IOException("the phone did not answer")
+            if (reply.has("error")) throw IOException("phone: ${reply.optString("error")}")
+            return if (reply.has("synced")) Found(reply.optDouble("duration", 0.0), reply.getString("synced")) else null
+        } catch (e: InterruptedException) {
+            throw IOException("interrupted")
+        } finally {
+            waiting.remove(id)
+        }
+    }
+}

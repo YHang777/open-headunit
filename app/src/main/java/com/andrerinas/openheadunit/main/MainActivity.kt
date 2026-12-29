@@ -1125,6 +1125,10 @@ class MainActivity : BaseActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Lets the unit fetch lyrics for earlier songs at home, with no phone connected.
+        if (Settings(this).lyricsView) lifecycleScope.launch {
+            com.andrerinas.openheadunit.lyrics.LyricsRepository.fillMissed(applicationContext)
+        }
     }
 
     override fun onStop() {

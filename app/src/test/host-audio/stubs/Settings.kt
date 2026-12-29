@@ -14,6 +14,7 @@ class Settings {
     var audioMatchingMode=com.andrerinas.openheadunit.decoder.audio.AudioTimeCorrectionMode.OHU
     var audioQueueCapacity=0
     var useAacAudio=false
+    var musicBufferMs=0
     var useAAudioOutput=false
     var enableAudioSink=true
     var attachHwDspEqualizer=false

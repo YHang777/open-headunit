@@ -56,6 +56,7 @@ class SettingsPendingCopy {
     var autoRequestUsbPermission: Boolean? = null
     var usbWirelessDongle: Boolean? = null
     var audioQueueCapacity: Int? = null
+    var musicBufferMs: Int? = null
     var showToastMessages: Boolean? = null
     var screenOrientation: Settings.ScreenOrientation? = null
     var appLanguage: String? = null
@@ -127,6 +128,8 @@ class SettingsPendingCopy {
     var guidanceVolumeOffset: Int? = null
     var systemVolumeOffset: Int? = null
     var hideBatteryLevel: Boolean? = null
+    var phoneBatteryPosition: Int? = null
+    var lyricsView: Boolean? = null
     var hidePhoneSignal: Boolean? = null
     var hideClock: Boolean? = null
     var hideExitButton: Boolean? = null
@@ -170,6 +173,7 @@ class SettingsPendingCopy {
         autoRequestUsbPermission = settings.autoRequestUsbPermission
         usbWirelessDongle = settings.usbWirelessDongle
         audioQueueCapacity = settings.audioQueueCapacity
+        musicBufferMs = settings.musicBufferMs
         showToastMessages = settings.showToastMessages
         screenOrientation = settings.screenOrientation
         appLanguage = settings.appLanguage
@@ -241,6 +245,8 @@ class SettingsPendingCopy {
         guidanceVolumeOffset = settings.guidanceVolumeOffset
         systemVolumeOffset = settings.systemVolumeOffset
         hideBatteryLevel = settings.hideBatteryLevel
+        phoneBatteryPosition = settings.phoneBatteryPosition
+        lyricsView = settings.lyricsView
         hidePhoneSignal = settings.hidePhoneSignal
         hideClock = settings.hideClock
         hideExitButton = settings.hideExitButton
@@ -298,6 +304,7 @@ class SettingsPendingCopy {
         autoRequestUsbPermission != settings.autoRequestUsbPermission ||
         usbWirelessDongle != settings.usbWirelessDongle ||
         audioQueueCapacity != settings.audioQueueCapacity ||
+        musicBufferMs != settings.musicBufferMs ||
         showToastMessages != settings.showToastMessages ||
         screenOrientation != settings.screenOrientation ||
         appLanguage != settings.appLanguage ||
@@ -369,6 +376,8 @@ class SettingsPendingCopy {
         guidanceVolumeOffset != settings.guidanceVolumeOffset ||
         systemVolumeOffset != settings.systemVolumeOffset ||
         hideBatteryLevel != settings.hideBatteryLevel ||
+        phoneBatteryPosition != settings.phoneBatteryPosition ||
+        lyricsView != settings.lyricsView ||
         hidePhoneSignal != settings.hidePhoneSignal ||
         hideClock != settings.hideClock ||
         hideExitButton != settings.hideExitButton

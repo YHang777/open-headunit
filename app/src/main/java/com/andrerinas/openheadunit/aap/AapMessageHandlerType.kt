@@ -32,12 +32,14 @@ internal class AapMessageHandlerType(
         { meta ->
             if (presentationSession.isActive) {
                 nightOverlayState?.metadata(presentationSession, meta)
+                com.andrerinas.openheadunit.lyrics.NowPlaying.current.metadata(meta, android.os.SystemClock.elapsedRealtime())
                 onAaMediaMetadata?.invoke(meta, presentationSession)
             }
         },
         { status ->
             if (presentationSession.isActive) {
                 nightOverlayState?.playback(presentationSession, status)
+                com.andrerinas.openheadunit.lyrics.NowPlaying.current.playback(status, android.os.SystemClock.elapsedRealtime())
                 onAaPlaybackStatus?.invoke(status, presentationSession)
             }
         },
@@ -53,6 +55,7 @@ internal class AapMessageHandlerType(
             try { aapNavigation.close() }
             finally {
                 nightOverlayState?.close(presentationSession)
+                com.andrerinas.openheadunit.lyrics.NowPlaying.current.clear()
                 onAaPresentationClosed?.invoke(presentationSession)
             }
         }

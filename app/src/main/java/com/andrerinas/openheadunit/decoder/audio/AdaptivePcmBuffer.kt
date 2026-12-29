@@ -7,25 +7,30 @@ internal class AdaptivePcmBuffer(
     private val channels: Int = 2,
     latencyMultiplier: Int = AudioJitterBufferPolicy.DEFAULT_MULTIPLIER,
     private val isMediaSink: Boolean = false,
-    private val nativeTimeCorrection: Boolean = false
+    private val nativeTimeCorrection: Boolean = false,
+    musicBufferMs: Int = MusicBufferPolicy.OFF
 ) {
+    private val musicReserveMs = if (isMediaSink) musicBufferMs.coerceAtLeast(0) else 0
     private val mediaPrerollDeadlineMs = 1500L
     private val cycleFrames = sampleRate / 100
     private val cycleSamples = cycleFrames * channels
     // Guidance can receive catch-up bursts too, even while its consumer is running.
     // Every sink needs room for a 1s burst plus its <=400ms reserve. Capacity is not
     // preroll: the playback target/deadline stay independent of this storage bound.
-    private val capacityFrames = sampleRate * 3 / 2
+    // A deeper music reserve grows it, so the burst after a long gap still fits.
+    private val capacityFrames = maxOf(sampleRate * 3 / 2,
+        sampleRate / 100 * ((musicReserveMs + MusicBufferPolicy.HEADROOM_MS) / 10))
     private val ring = ShortArray(capacityFrames * channels)
     private val lastGood = ShortArray(cycleSamples)
     private val previousOutput = ShortArray(cycleSamples)
     private val endingSample = ShortArray(channels)
     private var endingFrames = 0
-    private val policy = AdaptiveJitterPolicy(sampleRate, latencyMultiplier)
-    private val recovery = LatencyRecoveryPolicy(sampleRate)
+    private val policy = AdaptiveJitterPolicy(sampleRate, latencyMultiplier, musicReserveMs)
+    private val recovery = LatencyRecoveryPolicy(sampleRate, capacityFrames)
     private val overlap = PcmOverlap(optimized = true)
     private var recoveryDeferrals = 0
-    private val prerollDeadlineMs = maxOf(100L, AudioJitterBufferPolicy.targetMsFor(latencyMultiplier) + 50)
+    private val prerollDeadlineMs = maxOf(100L, AudioJitterBufferPolicy.targetMsFor(latencyMultiplier) + 50,
+        if (musicReserveMs > 0) musicReserveMs + 50L else 0L)
     // Music gets a small reserve while the connection settles, before arrival history exists.
     // Count actual PCM, not time since setup: a precreated sink or a pause must not use it up.
     // Retain this counter across stop/reset so later song changes do not restart the warmup.

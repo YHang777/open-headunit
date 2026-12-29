@@ -14,6 +14,7 @@ import com.andrerinas.openheadunit.aap.protocol.proto.Control
 import com.andrerinas.openheadunit.aap.protocol.proto.Input
 import com.andrerinas.openheadunit.aap.protocol.proto.Media
 import com.andrerinas.openheadunit.aap.protocol.proto.Sensors
+import com.andrerinas.openheadunit.decoder.audio.MusicBufferPolicy
 import com.andrerinas.openheadunit.decoder.audio.MicRecorder
 import com.andrerinas.openheadunit.decoder.audio.MicrophonePolicy
 import com.andrerinas.openheadunit.decoder.video.VideoDecoder
@@ -263,6 +264,10 @@ internal class AapControlMedia(
             return VideoDecoderBackendPolicy.videoAckWindow(aapTransport.isWireless, bundled)
         }
 
+        if (channel == Channel.ID_AUD && aapTransport.isWireless) {
+            return MusicBufferPolicy.unackedWindow(aapTransport.settings.musicBufferMs)
+        }
+
         // Audio still benefits from a wider jitter window, especially on wireless.
         return if (aapTransport.isWireless) 30 else 16
     }
@@ -449,8 +454,13 @@ internal class AapControlService(
                 message.parse(Control.PingResponse.newBuilder()).build()
                 return 0
             }
-            // Phone battery status is informational and needs neither a consumer nor a reply.
-            Control.ControlMsgType.MESSAGE_BATTERY_STATUS_NOTIFICATION_VALUE -> return 0
+            // Phone battery status is informational and needs no reply.
+            Control.ControlMsgType.MESSAGE_BATTERY_STATUS_NOTIFICATION_VALUE -> {
+                val battery = message.parse(Control.BatteryStatusNotification.newBuilder()).build()
+                if (PhoneBattery.level.value != battery.batteryLevel) AppLog.i("Phone battery: ${battery.batteryLevel}%")
+                PhoneBattery.report(battery.batteryLevel)
+                return 0
+            }
             Control.ControlMsgType.MESSAGE_NAV_FOCUS_REQUEST_VALUE -> {
                 val navigationFocusRequest = message.parse(Control.NavFocusRequestNotification.newBuilder()).build()
                 return navigationFocusRequest(navigationFocusRequest, message.channel)
@@ -494,6 +504,7 @@ internal class AapControlService(
 
     private fun serviceDiscoveryRequest(request: Control.ServiceDiscoveryRequest): Int {
         AppLog.i("Service Discovery Request: %s", request.phoneName)
+        PhoneBattery.clear()
 
         val msg = discoveryResponse ?: run {
             val contract = checkNotNull(aapTransport.galContract) { "Service discovery before GAL agreement" }
