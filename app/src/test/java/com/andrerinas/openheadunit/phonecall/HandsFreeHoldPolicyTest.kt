@@ -125,6 +125,11 @@ class HandsFreeHoldPolicyTest {
         assertTrue(HandsFreeHoldPolicy.afterConnectFailed(1, HandsFreeHoldPolicy.MAX_CONNECTS) is Step.Stop)
     }
 
+    @Test
+    fun `no hold while the music comes over this unit's Bluetooth`() {
+        assertEquals(Refusal.MUSIC_OVER_BLUETOOTH, HandsFreeHoldPolicy.decide(enabled = true, selfMode = false, canConnect = true, musicOverBluetooth = true))
+    }
+
     // afterClientBack
 
     @Test

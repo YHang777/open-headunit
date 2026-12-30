@@ -60,6 +60,7 @@ object SettingsBackupManager {
         "primary-connection" to ValueType.INT,
         "ui-scale-exit-dialog-percent" to ValueType.INT,
         Settings.KEY_AUTO_RESUME_PLAYBACK_ON_RECONNECT to ValueType.BOOLEAN,
+        "keep-music-playing" to ValueType.BOOLEAN,
         "raise-projection-during-call" to ValueType.BOOLEAN,
         "car-signal-invert" to ValueType.BOOLEAN,
         "dpi-floor-override" to ValueType.BOOLEAN,

@@ -77,9 +77,11 @@ class LyricsFlowTest {
         root is ViewGroup -> (0 until root.childCount).flatMap { visible(root.getChildAt(it)) }
         else -> emptyList()
     }
-    private fun line() = visible().filterIsInstance<KaraokeText>().singleOrNull()?.text?.toString()
+    private fun scene() = all().filterIsInstance<SceneView>().single().takeIf { it.isShown }?.line
+    private val messages = listOf(R.string.lyrics_none, R.string.lyrics_offline, R.string.lyrics_searching, R.string.lyrics_waiting).map(context::getString)
+    private fun line() = scene()?.takeIf { it !in messages } ?: visible().filterIsInstance<KaraokeText>().singleOrNull()?.text?.toString()
     private fun fill() = visible().filterIsInstance<KaraokeText>().single().sung!!
-    private fun says(text: Int) = visible().any { it.text.toString() == context.getString(text) }
+    private fun says(text: Int) = scene() == context.getString(text) || visible().any { it.text.toString() == context.getString(text) }
     private fun all(root: View = view): List<View> = listOf(root) + if (root is ViewGroup) (0 until root.childCount).flatMap { all(root.getChildAt(it)) } else emptyList()
     private fun press(name: Int) { all().first { it.contentDescription == context.getString(name) }.performClick(); pass(10) }
 
@@ -327,18 +329,59 @@ class LyricsFlowTest {
             assertEquals("A1", line())
             press(R.string.lyrics_full)
             val words = all().filterIsInstance<ScrollText>().single()
-            assertTrue(words.isShown)
+            assertEquals(!style.scene, words.isShown)
+            assertEquals(style.scene, all().filterIsInstance<SceneView>().single().isShown)
             fun sung() = ScrollText::class.java.run { (getDeclaredField("lines").apply { isAccessible = true }.get(words) as List<*>)[getDeclaredField("at").apply { isAccessible = true }.getInt(words)] }
             assertEquals("A1", sung())
+            if (style.scene) assertEquals("A1", scene())
             play(5, 9); assertEquals("A2", sung())
             song("B"); pass(20); assertFalse(sung().toString().startsWith("A"))
             play(0, 13); assertEquals("B3", sung())
+            if (style.scene) assertEquals("B3", scene())
             song("none"); play(0, 2); assertEquals(context.getString(R.string.lyrics_none), sung())
             press(R.string.lyrics_full)
         }
         settings.lyricsAnimation = LyricsAnimation.OFF.ordinal
         press(R.string.lyrics_animation) // The card passes the scenes over.
-        assertEquals(LyricsAnimation.SLIDE.ordinal, settings.lyricsAnimation)
+        assertEquals(LyricsAnimation.POSTER.ordinal, settings.lyricsAnimation)
+    }
+
+    private fun soon(what: () -> Boolean): Boolean {
+        repeat(200) { if (what()) return true; Thread.sleep(20); pass(20) }
+        return false
+    }
+
+    @Test fun `a scene gets its background again after another style, and moves again after the whole screen was closed`() {
+        fun choose(how: LyricsAnimation) { settings.lyricsAnimation = (how.ordinal + LyricsAnimation.values().size - 1) % LyricsAnimation.values().size; press(R.string.lyrics_animation); assertEquals(how.ordinal, settings.lyricsAnimation) }
+        val scene = all().filterIsInstance<SceneView>().single()
+        song("A"); play(0, 5)
+        press(R.string.lyrics_full)
+        for (how in listOf(LyricsAnimation.POSTER, LyricsAnimation.CRAWL, LyricsAnimation.POSTER, LyricsAnimation.OFF, LyricsAnimation.POSTER, LyricsAnimation.RAIN)) {
+            choose(how)
+            if (how.scene) assertTrue("$how", soon { scene.isShown && scene.ready })
+        }
+        press(R.string.lyrics_full); pass(3000)
+        val stopped = scene.moves
+        press(R.string.lyrics_full); pass(3000)
+        assertTrue(scene.moves > stopped)
+        song("none"); play(0, 3)
+        choose(LyricsAnimation.GLASS)
+        assertTrue("without words", soon { scene.ready })
+        assertEquals(context.getString(R.string.lyrics_none), scene())
+    }
+
+    @Test fun `a scene opened before the screen has its size is put right`() {
+        settings.lyricsAnimation = LyricsAnimation.RAIN.ordinal
+        val late = LyricsView(context, settings)
+        val within = android.widget.FrameLayout(context).apply { addView(late) }
+        fun all(v: View): List<View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        late.layoutParts()
+        all(late).first { it.contentDescription == context.getString(R.string.lyrics_full) }.performClick()
+        Robolectric.buildActivity(Activity::class.java).setup().get().setContentView(within)
+        pass(500)
+        repeat(20) { pass(50) }
+        val star = all(late).first { it.contentDescription == context.getString(R.string.lyrics_animation) }
+        assertTrue("${late.height} ${star.top} lp=${(star.layoutParams as android.view.ViewGroup.MarginLayoutParams).topMargin} asked=${star.isLayoutRequested} ${late.isLayoutRequested} ${within.isLayoutRequested} ${within.rootView.isLayoutRequested}", late.height > 0 && star.top > late.height / 2 && star.bottom <= late.height)
     }
 
     @Test fun `the map counts as hidden only while the lyrics are over all of it`() {

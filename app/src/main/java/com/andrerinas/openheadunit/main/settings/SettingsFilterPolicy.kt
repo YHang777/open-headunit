@@ -37,7 +37,7 @@ object SettingsFilterPolicy {
         // Audio
         "staticAudioFocus", "playbackFocusMode", "playbackFocusModeStaticHint", "speedVolumeMode",
         "audioStreamSettings", "useAAudioOutput", "useAacAudio", "attachHwDspEqualizer",
-        "syncMediaSessionAaMetadata", "autoResumePlaybackOnReconnect",
+        "syncMediaSessionAaMetadata", "autoResumePlaybackOnReconnect", "keepMusicPlaying",
         "audioMatchingMode", "audioMatchingModeHint", "audioLatencyMultiplier", "musicBuffer", "audioQueueCapacity",
         // Automation (aaExitAction is shared with CarPlay's OEM Return-to-Car icon)
         "autoConnectSettings", "raiseProjectionDuringCall", "showOverLockScreen",

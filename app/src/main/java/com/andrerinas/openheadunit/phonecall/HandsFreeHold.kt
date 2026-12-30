@@ -58,7 +58,8 @@ class HandsFreeHold(
         val refusal = HandsFreeHoldPolicy.decide(
             enabled = settings.keepCallsOnPhone,
             selfMode = isSelfMode(),
-            canConnect = canConnect(adapter)
+            canConnect = canConnect(adapter),
+            musicOverBluetooth = !settings.enableAudioSink
         )
         synchronized(lock) {
             if (begun) return

@@ -296,6 +296,11 @@ class CommManager(
     private fun liveBoxKeys(): BoxKeyTarget? =
         if (_connectionState.value is ConnectionState.TransportStarted) null else boxKeys?.takeIf { it.isLive }
 
+    /** When someone last touched the picture or pressed a media button here. See UnaskedPause. */
+    @Volatile var lastAskedMs = 0L
+        private set
+    val isAssistantActive: Boolean get() = _transport?.isAssistantActive == true
+
     /** Callback for audio focus state changes (isPlaying). Set by AapService. */
     var onAudioFocusStateChanged: ((Boolean) -> Unit)? = null
 
@@ -1549,6 +1554,7 @@ class CommManager(
         if (_connectionState.value !is ConnectionState.TransportStarted && liveBoxKeys() == null) {
             return true
         }
+        if (source != "auto-resume" && isMediaKey(code)) lastAskedMs = SystemClock.elapsedRealtime()
         var logicalCode = code
 
         // [FIX] BMW/Rotary Enter remapping: Most AA apps expect DPAD_CENTER (23) for selection,
@@ -1686,6 +1692,7 @@ class CommManager(
 
     /** Sends a raw [AapMessage] (e.g. touch event, video focus request) to the phone. */
     fun send(message: AapMessage) {
+        if (message is TouchEvent) lastAskedMs = SystemClock.elapsedRealtime()
         if (_connectionState.value is ConnectionState.TransportStarted) {
             _transport?.send(message)
         }

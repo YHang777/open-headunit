@@ -3,25 +3,27 @@ package com.andrerinas.openheadunit.lyrics
 import android.os.SystemClock
 import android.view.View
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 
-/** How a new line comes in. The order is what is stored. */
+/** How the lyrics look and move. The order is what is stored. */
 enum class LyricsAnimation(val label: String) {
-    SLIDE("Slide"), FADE("Fade"), ZOOM_IN("Zoom in"), ZOOM_OUT("Zoom out"), POP("Pop"), DRIFT("Slow zoom"),
+    POSTER("Poster"), GLASS("Glass"), AURORA("Aurora"), CINEMA("Cinema"), SUNLIGHT("Sunlight"), FLOATING("Floating"),
     KARAOKE("Karaoke"), KARAOKE_ZOOM("Karaoke zoom"), OFF("Off"),
-    ALBUM("3D album"), RECORD("Record"), CRAWL("3D crawl");
+    ALBUM("3D album"), RECORD("Record"), CRAWL("3D crawl"), RAIN("Rain"), BIG_WORDS("Big words");
 
     /** A whole scene, which only the whole screen has room for; see [SongStage]. On the song card it is a slide. */
-    val staged get() = this == ALBUM || this == RECORD || this == CRAWL
+    val staged get() = scene || this == ALBUM || this == RECORD || this == CRAWL
+    /** One of those drawn by [SceneArt]. */
+    val scene get() = ordinal <= FLOATING.ordinal || this == RAIN || this == BIG_WORDS
     val cover get() = this == ALBUM || this == RECORD
 
     /** Runs for as long as the line is sung, rather than only as it comes in. */
-    val lasting get() = this == DRIFT || this == KARAOKE || this == KARAOKE_ZOOM
-    val fills get() = this == KARAOKE || this == KARAOKE_ZOOM
+    val lasting get() = this == KARAOKE || this == KARAOKE_ZOOM
+    /** What it is called on the song card, where the scenes have no room; null if the star passes it over there. */
+    val onCard get() = if (this == POSTER) "Slide" else label.takeIf { !staged }
 
     companion object {
         val LABELS: Array<String> get() = values().map { if (it.staged) "${it.label} (full screen)" else it.label }.toTypedArray()
-        fun of(value: Int): LyricsAnimation = values().getOrElse(value) { SLIDE }
+        fun of(value: Int): LyricsAnimation = values().getOrElse(value) { POSTER }
 
         /** How long a line takes to sing: until the next one, but not on through an instrumental part. */
         fun singMs(line: String, untilNextMs: Long): Long {
@@ -95,25 +97,17 @@ class LineMotion(private val current: KaraokeText, private val coming: List<View
             draw = { part ->
                 current.scaleX = from + (to - from) * part
                 current.scaleY = current.scaleX
-                if (how.fills && fill) current.sung = part else current.alpha = (0.3f + part * singMs / IN_MS).coerceAtMost(1f)
+                if (fill) current.sung = part else current.alpha = (0.3f + part * singMs / IN_MS).coerceAtMost(1f)
             }
             lengthMs = singMs.coerceAtLeast(1)
             moveTo(sungMs)
             step()
             return
         }
-        val scale = when (how) {
-            LyricsAnimation.ZOOM_IN -> if (large) 0.35f else 0.7f
-            LyricsAnimation.ZOOM_OUT -> if (large) 1.6f else 1.15f
-            LyricsAnimation.POP -> if (large) 0.5f else 0.8f
-            else -> 1f
-        }
         for (it in coming + current) {
-            if (it === current) { it.scaleX = scale; it.scaleY = scale }
-            if (how == LyricsAnimation.SLIDE || how.staged) it.translationY = rise
-            it.alpha = if (how == LyricsAnimation.SLIDE || how.staged) 0.4f else 0f
-            it.animate().withLayer().translationY(0f).alpha(1f).scaleX(1f).scaleY(1f).setDuration(if (large) IN_MS + 130 else IN_MS)
-                .setInterpolator(if (how == LyricsAnimation.POP) OvershootInterpolator(2.2f) else DecelerateInterpolator(1.6f)).start()
+            it.translationY = rise
+            it.alpha = 0.4f
+            it.animate().withLayer().translationY(0f).alpha(1f).setDuration(IN_MS).setInterpolator(DecelerateInterpolator(1.6f)).start()
         }
     }
 

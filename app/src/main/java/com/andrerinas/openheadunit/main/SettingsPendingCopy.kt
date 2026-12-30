@@ -23,6 +23,7 @@ class SettingsPendingCopy {
     var navigationUpdateSharePackages: Set<String>? = null
     var syncMediaSessionAaMetadata: Boolean? = null
     var autoResumePlaybackOnReconnect: Boolean? = null
+    var keepMusicPlaying: Boolean? = null
     var resolution: Int? = null
     var dpi: Int? = null
     var pixelAspectRatioE4: Int? = null
@@ -144,6 +145,7 @@ class SettingsPendingCopy {
         navigationUpdateSharePackages = settings.navigationUpdateSharePackages
         syncMediaSessionAaMetadata = settings.syncMediaSessionWithAaMetadata
         autoResumePlaybackOnReconnect = settings.autoResumePlaybackOnReconnect
+        keepMusicPlaying = settings.keepMusicPlaying
         resolution = settings.resolutionId
         dpi = settings.dpiPixelDensity
         pixelAspectRatioE4 = settings.pixelAspectRatioE4
@@ -279,6 +281,7 @@ class SettingsPendingCopy {
         navigationUpdateSharePackages != settings.navigationUpdateSharePackages ||
         syncMediaSessionAaMetadata != settings.syncMediaSessionWithAaMetadata ||
         autoResumePlaybackOnReconnect != settings.autoResumePlaybackOnReconnect ||
+        keepMusicPlaying != settings.keepMusicPlaying ||
         resolution != settings.resolutionId ||
         dpi != settings.dpiPixelDensity ||
         pixelAspectRatioE4 != settings.pixelAspectRatioE4 ||

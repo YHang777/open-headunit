@@ -7,6 +7,7 @@ music features for slow headunits on wireless Android Auto.
 **[Download the newest version](https://github.com/YHang777/open-headunit/releases/latest)**
 
 ![The full-screen styles 3D album, Record and 3D crawl, drawn by the app with a made-up song](docs/lyrics.png)
+![The full-screen styles Poster, Glass, Aurora, Cinema, Sunlight, Floating, Rain and Big words, drawn by the app with a made-up song](docs/lyrics-scenes.jpg)
 
 - **Smooth mode** for slow headunits: the video goes straight to the display instead of through the graphics chip
 - **Music buffer** against stutter on weak Wi-Fi
@@ -20,7 +21,8 @@ music features for slow headunits on wireless Android Auto.
   | Arrows, bottom left in full screen | Lyrics later («) or earlier (») by a quarter of a second; kept for every song | |
 
 - **Full-screen lyrics** with previous, play/pause and next. A tap elsewhere or Back leaves. **It covers the map, so use it when parked or leave it to a passenger.**
-- **Animations:** Slide, Fade, Zoom in, Zoom out, Pop, Slow zoom, Karaoke, Karaoke zoom, and for the full screen 3D album, Record and 3D crawl. Also under **Lyrics Animation** in the settings.
+- **Styles for the full screen:** Poster, Glass, Aurora, Cinema, Sunlight, Floating, Rain, Big words, 3D album, Record and 3D crawl. The first eight are made out of the song's own picture. In Big words the largest word is a window onto it.
+- **Styles for the song card too:** Slide, Karaoke, Karaoke zoom and Off. All of them are also under **Lyrics Animation** in the settings.
 - **The phone's exact battery level** as a number in a small battery, placed in a free spot of Android Auto's bar
 
 ## Set up
@@ -58,9 +60,15 @@ artist. Some songs have none. *Timing may be off* means that only a recording of
 - A resolution above that of the screen only costs power.
 - Turn **Lyrics** off for a moment to see whether they are the cause.
 - Check that the phone has Headunit Link 1.6 or newer.
-- The lightest animations are Off, 3D album and 3D crawl. Karaoke and Record keep moving and cost a little more.
+- The lightest styles are Off, Glass, 3D album and 3D crawl. The others keep moving and cost a little more.
 
 ## Problems
+
+- **Music pauses by itself**, for example when the phone's screen goes on or off: some units' Bluetooth player does that.
+  **Keep music playing** (on by default) starts it again after two seconds, unless someone touched the unit. To pause on
+  the phone itself, pause a second time when the music comes back.
+- With **Audio Sink** off, the phone plays the music, usually over the unit's Bluetooth. **Media audio** must then be on in
+  the phone's Bluetooth settings, and Music Buffer has no effect.
 
 Tell [this repository](https://github.com/YHang777/open-headunit/issues) about the features above, not the original
 project, which does not have them. What changed in the original is in its [changelog](CHANGELOG.md).

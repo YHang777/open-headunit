@@ -15,6 +15,9 @@ class IconButton(context: Context, icon: Icon) : View(context) {
 
     var icon = icon
         set(value) { field = value; invalidate() }
+    /** Without the dark disc behind it. */
+    var plain = false
+        set(value) { if (field != value) { field = value; invalidate() } }
     private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99000000.toInt() }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2f; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
@@ -26,7 +29,7 @@ class IconButton(context: Context, icon: Icon) : View(context) {
     /** Drawn on a field of 24 by 24 in the middle of the button. */
     override fun onDraw(canvas: Canvas) {
         val radius = minOf(width, height) / 2f
-        canvas.drawCircle(width / 2f, height / 2f, radius, back)
+        if (!plain) canvas.drawCircle(width / 2f, height / 2f, radius, back)
         val unit = radius * 1.15f / 24f
         canvas.translate(width / 2f - 12 * unit, height / 2f - 12 * unit)
         canvas.scale(unit, unit)

@@ -83,4 +83,13 @@ class BluetoothLinkMonitor(private val context: Context) {
         }
         return BluetoothLinkStatePolicy.Snapshot(true, states, audioMode)
     }
+
+    companion object {
+        /** One reading without a monitor. */
+        fun readOnce(context: Context): String = BluetoothLinkMonitor(context).run {
+            adapter = try { BluetoothHelper.getBluetoothAdapter(context) } catch (e: Exception) { null }
+            adapterResolved = adapter != null
+            BluetoothLinkStatePolicy.describe(read())
+        }
+    }
 }

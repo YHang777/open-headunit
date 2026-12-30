@@ -209,6 +209,7 @@ class SettingsFragment : Fragment() {
     private var pendingNavigationUpdateSharePackages by pending::navigationUpdateSharePackages
     private var pendingSyncMediaSessionAaMetadata by pending::syncMediaSessionAaMetadata
     private var pendingAutoResumePlaybackOnReconnect by pending::autoResumePlaybackOnReconnect
+    private var pendingKeepMusicPlaying by pending::keepMusicPlaying
     private var pendingResolution by pending::resolution
     private var pendingDpi by pending::dpi
     private var pendingPixelAspectRatioE4 by pending::pixelAspectRatioE4
@@ -714,6 +715,7 @@ class SettingsFragment : Fragment() {
         pendingShowNavigationNotifications?.let { if (it != settings.showNavigationNotifications) settings.showNavigationNotifications = it }
         pendingNavigationUpdateSharePackages?.let { if (it != settings.navigationUpdateSharePackages) settings.navigationUpdateSharePackages = it }
         pendingSyncMediaSessionAaMetadata?.let { if (it != settings.syncMediaSessionWithAaMetadata) settings.syncMediaSessionWithAaMetadata = it }
+        pendingKeepMusicPlaying?.let { if (it != settings.keepMusicPlaying) settings.keepMusicPlaying = it }
         pendingAutoResumePlaybackOnReconnect?.let { if (it != settings.autoResumePlaybackOnReconnect) settings.autoResumePlaybackOnReconnect = it }
         // The way back from a link the app measured as too slow: it lowered the profile after three
         // sessions that rendered nothing, and nothing else retires that, because the cap is what
@@ -2356,6 +2358,18 @@ class SettingsFragment : Fragment() {
             isChecked = pendingAutoResumePlaybackOnReconnect ?: settings.autoResumePlaybackOnReconnect,
             onCheckedChanged = { isChecked ->
                 pendingAutoResumePlaybackOnReconnect = isChecked
+                checkChanges()
+                updateSettingsList()
+            }
+        ))
+
+        items.add(SettingItem.ToggleSettingEntry(
+            stableId = "keepMusicPlaying",
+            nameResId = R.string.keep_music_playing,
+            descriptionResId = R.string.keep_music_playing_description,
+            isChecked = pendingKeepMusicPlaying ?: settings.keepMusicPlaying,
+            onCheckedChanged = { isChecked ->
+                pendingKeepMusicPlaying = isChecked
                 checkChanges()
                 updateSettingsList()
             }

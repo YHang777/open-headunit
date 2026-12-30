@@ -306,6 +306,11 @@ class Settings(private val context: Context) {
             prefs.edit().putBoolean(KEY_SYNC_MEDIA_SESSION_AA_METADATA, value).apply()
         }
 
+    /** See UnaskedPause. */
+    var keepMusicPlaying: Boolean
+        get() = prefs.getBoolean("keep-music-playing", true)
+        set(value) { prefs.edit().putBoolean("keep-music-playing", value).apply() }
+
     /** Auto-resume media playback on quick reconnect if music was playing before disconnect. */
     var autoResumePlaybackOnReconnect: Boolean
         get() = prefs.getBoolean(KEY_AUTO_RESUME_PLAYBACK_ON_RECONNECT, false)

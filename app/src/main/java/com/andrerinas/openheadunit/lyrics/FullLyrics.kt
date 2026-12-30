@@ -25,12 +25,14 @@ class FullLyrics(context: Context) : FrameLayout(context) {
     private val next = line(0x99FFFFFF.toInt(), false)
     private val later = line(0x59FFFFFF, false)
     val stage = SongStage(context)
-    private var style = LyricsAnimation.SLIDE
+    private var style = LyricsAnimation.POSTER
     private var screenBlur: Bitmap? = null
     private var coverBlur: Bitmap? = null
     val motion = LineMotion(current, listOf(next, later), large = true)
     private var words = Triple("", "", "")
     private var controlsHeight = 0
+    /** The room the music buttons take at the bottom. */
+    val under get() = controlsHeight
     private var stagePlaced: List<Any>? = null
     /** Is given the key code of the music button pressed. */
     var onKey: (Int) -> Unit = {}
@@ -59,7 +61,14 @@ class FullLyrics(context: Context) : FrameLayout(context) {
 
     fun setCover(cover: Bitmap, blur: Bitmap?) { stage.setCover(cover); coverBlur = blur; showBackdrop() }
 
+    fun setBack(how: LyricsAnimation, back: SceneArt.Back) { stage.setBack(how, back); showBackdrop() }
+
     private fun showBackdrop() {
+        if (style.scene) {
+            backdrop.setImageDrawable(null)
+            if (stage.solid) @Suppress("DEPRECATION") setBackgroundDrawable(null) else setBackgroundColor(DARK)
+            return
+        }
         val picture = (if (style.cover) coverBlur else null) ?: screenBlur
         backdrop.setImageDrawable(picture?.let { BitmapDrawable(resources, it).apply { isFilterBitmap = true } })
         // One layer over the screen is enough, as each is drawn again with every frame of the map.
@@ -70,7 +79,7 @@ class FullLyrics(context: Context) : FrameLayout(context) {
         style = how
         stage.visibility = if (how.staged) VISIBLE else GONE
         lines.visibility = if (how.staged) GONE else VISIBLE
-        song.visibility = if (how.cover) GONE else VISIBLE
+        song.visibility = if (how.cover || how.scene) GONE else VISIBLE
         showBackdrop()
     }
 
@@ -90,6 +99,7 @@ class FullLyrics(context: Context) : FrameLayout(context) {
 
     private fun control(icon: IconButton.Icon, name: Int, key: Int) = IconButton(context, icon).apply {
         contentDescription = context.getString(name)
+        plain = true
         setOnClickListener { onKey(key) }
     }
 
@@ -107,7 +117,7 @@ class FullLyrics(context: Context) : FrameLayout(context) {
         song.setPadding((w * SIDE).toInt(), (h * 0.05f).toInt(), (w * SIDE).toInt(), 0)
         if (style.staged) {
             val placed = listOf(style, size, w, h, controlsHeight)
-            if (placed != stagePlaced) { stagePlaced = placed; stage.place(style, size, w, h, controlsHeight) }
+            if (placed != stagePlaced) { stagePlaced = placed; stage.place(style, size, w, h, controlsHeight); showBackdrop() }
             return
         }
         val side = (w * SIDE).toInt()

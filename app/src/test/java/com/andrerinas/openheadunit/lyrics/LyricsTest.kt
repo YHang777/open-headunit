@@ -76,7 +76,7 @@ class LyricsTest {
         assertEquals(1840L, LyricsAnimation.singMs("我们的爱过了就不再回来", 2000))
         assertEquals(2200L, LyricsAnimation.singMs("我们的爱", 60_000))
         assertEquals(400L, LyricsAnimation.singMs("我们的爱", -500))
-        assertEquals(LyricsAnimation.SLIDE, LyricsAnimation.of(99))
+        assertEquals(LyricsAnimation.POSTER, LyricsAnimation.of(99))
     }
 
     @Test fun `two rows come out even`() {

@@ -39,6 +39,7 @@ object HandsFreeHoldPolicy {
 
     enum class Refusal(val text: String) {
         OFF("the setting is off"),
+        MUSIC_OVER_BLUETOOTH("Audio Sink is off, so the music may come over this unit's Bluetooth, which is left alone"),
         SELF_MODE("this session runs on the unit itself"),
         NO_BLUETOOTH("Bluetooth is off or the app has no Bluetooth permission"),
         NO_ADDRESS("no phone address is known yet"),
@@ -60,8 +61,10 @@ object HandsFreeHoldPolicy {
         data class Stop(val reason: String) : Step()
     }
 
-    fun decide(enabled: Boolean, selfMode: Boolean, canConnect: Boolean): Refusal? = when {
+    fun decide(enabled: Boolean, selfMode: Boolean, canConnect: Boolean, musicOverBluetooth: Boolean = false): Refusal? = when {
         !enabled -> Refusal.OFF
+        // Taking the hands-free link back and forth can make the unit's Bluetooth pause the music it plays.
+        musicOverBluetooth -> Refusal.MUSIC_OVER_BLUETOOTH
         selfMode -> Refusal.SELF_MODE
         !canConnect -> Refusal.NO_BLUETOOTH
         else -> null

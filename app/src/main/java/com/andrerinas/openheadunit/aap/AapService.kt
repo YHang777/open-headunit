@@ -797,6 +797,7 @@ class AapService : Service() {
         lastAaPlaybackPaused = MediaSessionStatePolicy.phonePaused(
             if (status.hasState()) status.state else null, lastAaPlaybackPaused,
         )
+        watchForUnaskedPause(status)
 
         if (!shouldSyncAaMediaMetadata()) return
         updateMediaSessionState(isPlayingFromStatus, lastAaPlaybackPaused)
@@ -807,6 +808,37 @@ class AapService : Service() {
         notifiedPlaying = isPlayingFromStatus
         notifiedAt = now
         lastAaMediaMetadata?.let { updateMediaNotification(it) }
+    }
+
+    private val unaskedPause = UnaskedPause()
+    private var unaskedPauseSession: AaPresentationSession? = null
+
+    private fun watchForUnaskedPause(status: MediaPlayback.MediaPlaybackStatus) {
+        if (!App.provide(this).settings.keepMusicPlaying || !commManager.isWirelessSession || commManager.isLoopbackSession) return unaskedPause.reset()
+        if (unaskedPauseSession !== aaPresentationSession) unaskedPause.reset()
+        unaskedPauseSession = aaPresentationSession
+        val now = SystemClock.elapsedRealtime()
+        if (!status.hasState()) return
+        when (status.state) {
+            MediaPlayback.MediaPlaybackStatus.State.PLAYING -> unaskedPause.playing(now)
+            MediaPlayback.MediaPlaybackStatus.State.PAUSED -> {
+                val leftMs = lastAaMediaMetadata?.durationSeconds?.takeIf { it > 0 }?.let { it * 1000L - lastAaPlaybackPositionMs }
+                if (!unaskedPause.paused(now, commManager.lastAskedMs, leftMs)) return
+                AppLog.i("AapService: the music paused and nothing here asked for it. Bluetooth: ${com.andrerinas.openheadunit.utils.BluetoothLinkMonitor.readOnce(this@AapService)}")
+                val session = aaPresentationSession
+                serviceScope.launch {
+                    delay(UnaskedPause.WAIT_MS)
+                    if (isDestroying || aaPresentationSession !== session) return@launch
+                    val mode = (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).mode
+                    val busy = mode != android.media.AudioManager.MODE_NORMAL || commManager.isAssistantActive
+                    if (!unaskedPause.due(SystemClock.elapsedRealtime(), commManager.lastAskedMs, busy)) return@launch
+                    AppLog.i("AapService: starting the music again after a pause nobody asked for. Bluetooth: ${com.andrerinas.openheadunit.utils.BluetoothLinkMonitor.readOnce(this@AapService)}")
+                    commManager.sendKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY, true, null, "auto-resume")
+                    commManager.sendKey(android.view.KeyEvent.KEYCODE_MEDIA_PLAY, false, null, "auto-resume")
+                }
+            }
+            else -> unaskedPause.stopped()
+        }
     }
 
     private var notifiedPlaying: Boolean? = null
