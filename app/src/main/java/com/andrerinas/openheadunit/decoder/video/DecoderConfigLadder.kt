@@ -141,10 +141,12 @@ object DecoderConfigLadder {
         advertisesLowLatencyFeature: Boolean,
         lowLatencyRequested: Boolean,
         operatingRate: Int = 0,
+        realtimeRequested: Boolean = false,
     ): List<Tier> {
-        if (!lowLatencyRequested) return listOf(NO_OPTIONAL_KEYS)
-
         val hints = realtimeHints(sdkInt, operatingRate)
+        // The hints alone, which no component can refuse in a way that matters.
+        if (!lowLatencyRequested) return if (realtimeRequested && hints.isNotEmpty())
+            listOf(Tier("realtime", hints), NO_OPTIONAL_KEYS) else listOf(NO_OPTIONAL_KEYS)
 
         if (sdkInt >= LOW_LATENCY_API && advertisesLowLatencyFeature) {
             return listOf(Tier("low-latency", mapOf(KEY_LOW_LATENCY to 1) + hints), NO_OPTIONAL_KEYS)

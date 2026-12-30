@@ -27,6 +27,23 @@ class VideoDecoderBackendPolicyTest {
     }
 
     @Test
+    fun `smooth mode keeps less video on its way`() {
+        assertEquals(6, VideoDecoderBackendPolicy.videoAckWindow(wireless = true, bundled = false, short = true))
+        assertEquals(12, VideoDecoderBackendPolicy.videoAckWindow(wireless = true, bundled = false))
+        assertEquals(8, VideoFeedQueuePolicy.shortCapacityFor(60))
+        assertEquals(4, VideoFeedQueuePolicy.shortCapacityFor(30))
+        assertEquals(4, VideoFeedQueuePolicy.shortCapacityFor(0))
+    }
+
+    @Test
+    fun `a codec that only paces the phone still counts as slow`() {
+        assertTrue(VideoBackpressurePolicy.isHeldUp(5000, 0, 500, 0))
+        assertFalse(VideoBackpressurePolicy.isHeldUp(5000, 4000, 499, 0))
+        assertTrue(VideoBackpressurePolicy.isHeldUp(5000, 500, 0, 1))
+        assertFalse(VideoBackpressurePolicy.isHeldUp(0, 0, 0, 0))
+    }
+
+    @Test
     fun `availability of one codec cannot enable the other codec`() {
         for (availableCodec in CodecType.values()) {
             for (streamCodec in CodecType.values()) {

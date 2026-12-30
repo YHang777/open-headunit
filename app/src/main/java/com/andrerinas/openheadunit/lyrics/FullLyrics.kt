@@ -151,6 +151,6 @@ class FullLyrics(context: Context) : FrameLayout(context) {
     private companion object {
         const val SIDE = 0.07f
         const val GROW = 1.35f
-        const val DARK = 0xF0101216.toInt() // Until there is a picture, or where it cannot be read.
+        const val DARK = 0xFF101216.toInt() // Until there is a picture, or where it cannot be read.
     }
 }

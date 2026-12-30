@@ -131,9 +131,12 @@ object HeadUnitScreenConfig {
         val dpiFloorOverride: Boolean,
         val dpiPortraitOverride: Boolean,
         val dpiAutoLayout: String,
+        val fewerPixels: Boolean,
     )
 
     private var geometrySettings: GeometrySettings? = null
+    /** How much smooth mode shrank the picture; a density set by hand shrinks along, or the layout would change. */
+    private var smoothScale = 1f
     private var surfaceCanvas: ProjectionCanvasPolicy.Measurement? = null
     private var windowGeometry: WindowGeometry? = null
     private var windowOwner: Any? = null
@@ -350,6 +353,7 @@ object HeadUnitScreenConfig {
         val capturedSettings = GeometrySettings(
             settings.resolutionId, settings.pixelAspectRatioE4, settings.dpiPixelDensity,
             settings.displaySizePreset, settings.dpiFloorOverride, settings.dpiPortraitOverride, settings.dpiAutoLayout,
+            settings.smoothStep >= SmoothMode.FEWER_PIXELS,
         )
         if (isInitialized && realScreenWidthPx == anchor.width && realScreenHeightPx == anchor.height &&
             lastSettingsHash == currentHash && systemInsetLeft == left && systemInsetTop == top &&
@@ -659,6 +663,15 @@ object HeadUnitScreenConfig {
         if (announcedGeometry == null && linkCeiling != null && pixelsOf(negotiatedResolutionType) > pixelsOf(linkCeiling)) {
             negotiatedResolutionType = linkCeiling
         }
+        if (announcedGeometry == null && !isResolutionLocked) {
+            smoothScale = 1f
+            val smoothCeiling = protoForResolution(Settings.Resolution._1280x720, isPortraitDisplay)
+            if (geometrySettings!!.fewerPixels && pixelsOf(negotiatedResolutionType) > pixelsOf(smoothCeiling)) {
+                val before = primarySize().first
+                negotiatedResolutionType = smoothCeiling
+                smoothScale = primarySize().first.toFloat() / before
+            }
+        }
         AppLog.i(
             "[RES_CAP] resolutionId=${currentSettings.resolutionId} " +
                 "realScreen=${realScreenWidthPx}x${realScreenHeightPx} usable=${screenWidthPx}x${screenHeightPx} " +
@@ -821,7 +834,7 @@ object HeadUnitScreenConfig {
             captured.displaySizePreset, SystemOptimizer.DisplaySizePreset.SMALL_7_8
         )
         return AnnouncedDensityPolicy.decide(
-            captured.dpiPixelDensity, preset,
+            Math.round(captured.dpiPixelDensity * smoothScale), preset,
             getNegotiatedWidth() - getWidthMargin(), getNegotiatedHeight() - getHeightMargin(),
             getPixelAspectRatioE4(), captured.dpiFloorOverride, screenWidthPx, screenHeightPx,
             DisplayLayoutPolicy.Pane.fromStored(captured.dpiAutoLayout), portraitOverride = captured.dpiPortraitOverride

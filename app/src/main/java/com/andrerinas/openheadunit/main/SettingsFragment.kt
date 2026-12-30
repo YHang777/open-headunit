@@ -247,6 +247,7 @@ class SettingsFragment : Fragment() {
     private var pendingScreenOrientation by pending::screenOrientation
     private var pendingAppLanguage by pending::appLanguage
     private var pendingAutoRestartWifi by pending::autoRestartWifi
+    private var pendingSmoothMode by pending::smoothMode
     private var pendingNarrowBandProfileCap by pending::narrowBandProfileCap
     private var pendingDebugVideoLowLatency by pending::debugVideoLowLatency
     private var pendingAllowExternalConfiguration by pending::allowExternalConfiguration
@@ -720,6 +721,7 @@ class SettingsFragment : Fragment() {
             (pendingResolution != null && pendingResolution != settings.resolutionId) ||
                 (pendingFpsLimit != null && pendingFpsLimit != settings.fpsLimit)
         if (videoProfileChanged) {
+            settings.measuredSmoothStep = com.andrerinas.openheadunit.utils.SmoothMode.AS_SET
             settings.videoProfileStarvationCapStored = false
             if (settings.videoProfileStarvationCapLinks.isNotEmpty()) settings.videoProfileStarvationCapLinks = emptySet()
         }
@@ -821,6 +823,7 @@ class SettingsFragment : Fragment() {
         }
         pendingAutoRequestUsbPermission?.let { if (it != settings.autoRequestUsbPermission) settings.autoRequestUsbPermission = it }
         pendingUsbWirelessDongle?.let { if (it != settings.usbWirelessDongle) settings.usbWirelessDongle = it }
+        pendingSmoothMode?.let { if (it != settings.smoothMode) settings.smoothMode = it }
         pendingNarrowBandProfileCap?.let { if (it != settings.narrowBandProfileCap) settings.narrowBandProfileCap = it }
         pendingDebugVideoLowLatency?.let { if (it != settings.debugVideoLowLatency) settings.debugVideoLowLatency = it }
         pendingAllowExternalConfiguration?.let { if (it != settings.allowExternalConfiguration) settings.allowExternalConfiguration = it }
@@ -2024,6 +2027,27 @@ class SettingsFragment : Fragment() {
 
         // --- Video Settings ---
         items.add(SettingItem.CategoryHeader("video", R.string.category_video))
+
+        val smoothModes = com.andrerinas.openheadunit.utils.SmoothMode.values()
+        val smoothMode = pendingSmoothMode ?: settings.smoothMode
+        items.add(SettingItem.SettingEntry(
+            stableId = "smoothMode",
+            nameResId = R.string.smooth_mode,
+            descriptionResId = R.string.smooth_mode_description,
+            value = smoothMode.label,
+            searchKeywords = "slow lag fps resolution performance",
+            onClick = { _ ->
+                MaterialAlertDialogBuilder(requireContext(), R.style.DarkAlertDialog)
+                    .setTitle(R.string.smooth_mode)
+                    .setSingleChoiceItems(smoothModes.map { it.label }.toTypedArray(), smoothMode.ordinal) { dialog, which ->
+                        pendingSmoothMode = smoothModes[which]
+                        checkChanges()
+                        dialog.dismiss()
+                        updateSettingsList()
+                    }
+                    .show()
+            }
+        ))
 
         items.add(SettingItem.SettingEntry(
             stableId = "videoCodec",

@@ -491,7 +491,7 @@ internal class ServiceDiscoveryResponse private constructor(proto: Control.Servi
         ): Int = try {
             val comm = App.provide(context).commManager
             NarrowBandProfilePolicy.cappedFrameRate(
-                fpsLimit = settings.fpsLimit,
+                fpsLimit = settings.wantedFps,
                 supports5Ghz = WifiBandCapability.radioAnswerForCap(context, settings),
                 wirelessSession = NarrowBandProfilePolicy.overRadio(comm.isWirelessSession, comm.isLoopbackSession),
                 capEnabled = settings.narrowBandProfileCap,
@@ -501,7 +501,7 @@ internal class ServiceDiscoveryResponse private constructor(proto: Control.Servi
             )
         } catch (e: Exception) {
             AppLog.d("[ServiceDiscovery] could not evaluate the band cap: ${e.message}")
-            settings.fpsLimit
+            settings.wantedFps
         }
 
         /**
@@ -556,7 +556,7 @@ internal class ServiceDiscoveryResponse private constructor(proto: Control.Servi
                 }
                 NarrowBandProfilePolicy.advice(
                     supports5Ghz = WifiBandCapability.radioAnswerForCap(context, settings),
-                    fpsLimit = settings.fpsLimit,
+                    fpsLimit = settings.wantedFps,
                     wirelessSession = overRadio,
                     capEnabled = settings.narrowBandProfileCap,
                     sessionFrequencyMhz = WifiBandCapability.sessionFrequencyMhz(),

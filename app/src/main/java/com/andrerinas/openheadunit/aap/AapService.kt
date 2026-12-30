@@ -802,7 +802,8 @@ class AapService : Service() {
         updateMediaSessionState(isPlayingFromStatus, lastAaPlaybackPaused)
         // With its picture it is dear to post, so the time on it moves in steps.
         val now = SystemClock.elapsedRealtime()
-        if (isPlayingFromStatus == notifiedPlaying && now - notifiedAt < NOTIFY_POSITION_MS) return
+        val step = if (App.provide(this).settings.smoothMode != com.andrerinas.openheadunit.utils.SmoothMode.OFF) SMOOTH_NOTIFY_POSITION_MS else NOTIFY_POSITION_MS
+        if (isPlayingFromStatus == notifiedPlaying && now - notifiedAt < step) return
         notifiedPlaying = isPlayingFromStatus
         notifiedAt = now
         lastAaMediaMetadata?.let { updateMediaNotification(it) }
@@ -862,7 +863,8 @@ class AapService : Service() {
                 return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             }
             var sampleSize = 1
-            val maxDim = 720
+            // Each of these is copied to the system for the notification.
+            val maxDim = if (App.provide(this).settings.smoothMode != com.andrerinas.openheadunit.utils.SmoothMode.OFF) 320 else 720
             while (opts.outWidth / sampleSize > maxDim || opts.outHeight / sampleSize > maxDim) {
                 sampleSize *= 2
             }
@@ -5016,6 +5018,7 @@ class AapService : Service() {
 
     companion object {
         private const val NOTIFY_POSITION_MS = 10_000L
+        private const val SMOOTH_NOTIFY_POSITION_MS = 60_000L
         private const val CAR_MODE_OWNER_PREFS = "car_mode_owner"
         private const val CAR_MODE_HELD_KEY = "car-mode-held"
 

@@ -62,6 +62,7 @@ class SettingsPendingCopy {
     var appLanguage: String? = null
     var autoRestartWifi: Boolean? = null
     var narrowBandProfileCap: Boolean? = null
+    var smoothMode: com.andrerinas.openheadunit.utils.SmoothMode? = null
     var debugVideoLowLatency: Boolean? = null
     var allowExternalConfiguration: Boolean? = null
     var keepDummyVpnDuringSession: Boolean? = null
@@ -181,6 +182,7 @@ class SettingsPendingCopy {
         appLanguage = settings.appLanguage
         autoRestartWifi = settings.autoRestartWifiWhenP2pStuck
         narrowBandProfileCap = settings.narrowBandProfileCap
+        smoothMode = settings.smoothMode
         debugVideoLowLatency = settings.debugVideoLowLatency
         allowExternalConfiguration = settings.allowExternalConfiguration
         keepDummyVpnDuringSession = settings.keepDummyVpnDuringSession
@@ -314,6 +316,7 @@ class SettingsPendingCopy {
         appLanguage != settings.appLanguage ||
         autoRestartWifi != settings.autoRestartWifiWhenP2pStuck ||
         narrowBandProfileCap != settings.narrowBandProfileCap ||
+        smoothMode != settings.smoothMode ||
         debugVideoLowLatency != settings.debugVideoLowLatency ||
         allowExternalConfiguration != settings.allowExternalConfiguration ||
         keepDummyVpnDuringSession != settings.keepDummyVpnDuringSession ||

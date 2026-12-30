@@ -38,6 +38,7 @@ class VideoPresentationStartTest {
         val controller = GalPresentationController()
         private val settings = mock<Settings> {
             on { fpsLimit } doReturn 30
+            on { wantedFps } doReturn 30
             on { debugVideoFaultInjection } doReturn VideoFaultInjector.Mode.OFF
         }
         val decoder = VideoDecoder(settings)
@@ -175,7 +176,7 @@ class VideoPresentationStartTest {
     }
 
     @Test fun `initial Start promotes captured prestart codec bridge without replacing codec or CSD`() {
-        val decoder = VideoDecoder(mock<Settings> { on { fpsLimit } doReturn 30 })
+        val decoder = VideoDecoder(mock<Settings> { on { fpsLimit } doReturn 30; on { wantedFps } doReturn 30 })
         val codec = mock<MediaCodec>()
         val worker = Thread("prestart-output-owner")
         val feed = Thread("prestart-feed-owner")
@@ -218,7 +219,7 @@ class VideoPresentationStartTest {
     }
 
     @Test fun `initial narrowband FPS selection rebuild preserves prestart CSD for slice-only DATA`() {
-        val decoder = VideoDecoder(mock<Settings> { on { fpsLimit } doReturn 60 })
+        val decoder = VideoDecoder(mock<Settings> { on { fpsLimit } doReturn 60; on { wantedFps } doReturn 60 })
         val codec = mock<MediaCodec>()
         field(decoder, "codec").set(decoder, codec)
         field(decoder, "outputSize").set(decoder, VideoSize(800, 480))

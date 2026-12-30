@@ -8,6 +8,7 @@ music features for slow headunits on wireless Android Auto.
 
 ![The full-screen styles 3D album, Record and 3D crawl, drawn by the app with a made-up song](docs/lyrics.png)
 
+- **Smooth mode** for slow headunits: the video goes straight to the display instead of through the graphics chip
 - **Music buffer** against stutter on weak Wi-Fi
 - **Timed lyrics** over the album picture. The buttons on them:
 
@@ -48,6 +49,12 @@ artist. Some songs have none. *Timing may be off* means that only a recording of
 
 ## Is Android Auto slow?
 
+- **Smooth Mode**, under Video in the settings, is on *Automatic*: it keeps your resolution and frame rate, and lowers
+  them at the next connection only if the headunit's video decoder says or shows that it is too slow: first to 720p,
+  then to 30 fps. *Lightest* asks for 720p and 30 fps at once. None of them changes the sound.
+  On old MediaTek chips such as MT8163 and AC8227L, *Automatic* starts at 720p with 60 fps; *Full picture* keeps 1080p.
+- The first time, it asks whether you see the Android Auto screen. If the picture is black, tap *Switch renderer*.
+- A resolution above that of the screen only costs power.
 - Turn **Lyrics** off for a moment to see whether they are the cause.
 - Check that the phone has Headunit Link 1.6 or newer.
 - The lightest animations are Off, 3D album and 3D crawl. Karaoke and Record keep moving and cost a little more.

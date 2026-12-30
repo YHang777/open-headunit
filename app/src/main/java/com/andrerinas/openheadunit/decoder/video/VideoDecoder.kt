@@ -9,6 +9,7 @@ import android.view.Surface
 import com.andrerinas.openheadunit.utils.AuditReportPolicy
 import com.andrerinas.openheadunit.utils.AppLog
 import com.andrerinas.openheadunit.utils.Settings
+import com.andrerinas.openheadunit.utils.SmoothMode
 import com.andrerinas.openheadunit.utils.HeadUnitScreenConfig
 import com.andrerinas.openheadunit.utils.LegacyOptimizer
 import android.os.SystemClock
@@ -97,6 +98,7 @@ class VideoDecoder(
         // pace nothing is ever waiting and this never triggers; the bound exists purely so a codec
         // handing back a long backlog cannot hold the loop away from its stall checks.
         private const val MAX_CATCHUP_SKIPS = 8
+        private const val COVERED_FRAME_MS = 900L
 
         // How deep the queue between the transport and the codec is, and how long the feed thread
         // waits for the codec, both live in VideoFeedQueuePolicy - they are one decision and
@@ -326,7 +328,7 @@ class VideoDecoder(
     private var selectedWidth = 0
     private var selectedHeight = 0
     @Volatile private var selectedFps = 0
-    private val streamFps: Int get() = if (selectedFps > 0) selectedFps else settings.fpsLimit
+    private val streamFps: Int get() = if (selectedFps > 0) selectedFps else settings.wantedFps
     // Counts successful MediaCodec output releases, including recovery-withheld pictures.
     // This is not a SurfaceFlinger presentation measurement; bundled output is not reported.
     private var galDecodedFrames = 0L
@@ -383,6 +385,13 @@ class VideoDecoder(
     /** Windows that both shed frames and spent a large share waiting - see [VideoBackpressurePolicy]. */
     private var backpressureWindows = 0
     private var reportedBackpressure = false
+
+    /** Windows of this session in which the codec held frames up. */
+    @Volatile var slowWindows = 0
+        private set
+
+    /** Called once in a session, from the output thread, when [slowWindows] says the codec is too slow. */
+    @Volatile var onTooSlow: (() -> Unit)? = null
     private var restartsSinceLastFrame = 0
     // Strong stream evidence corrected the announced codec, not a decoder-failure guess.
     @Volatile private var codecFallbackUsed = false
@@ -477,7 +486,7 @@ class VideoDecoder(
     // outlasted every settings change: a unit switched to 30fps kept the 60fps queue, and a log
     // could report "queue holds 15 frames, 500ms at 60fps" - two numbers that cannot both be right.
     @Volatile private var memoryReading: DeviceMemoryReading = readMemory()
-    @Volatile private var frameQueueCapacity = VideoFeedQueuePolicy.capacityFor(streamFps)
+    @Volatile private var frameQueueCapacity = VideoFeedQueuePolicy.capacityFor(settings.fpsLimit)
     @Volatile private var frameQueue = ArrayBlockingQueue<PendingFrame>(frameQueueCapacity)
     @Volatile private var framePool = ArrayBlockingQueue<PendingFrame>(frameQueueCapacity + 2)
     @Volatile private var decoderGeneration = 0L
@@ -558,6 +567,13 @@ class VideoDecoder(
     // as opposed to lastFrameRenderedMs (output side). Lets the projection watchdog tell a
     // phone-side pause (no input) apart from a local display stall (input flowing, nothing drawn).
     @Volatile var lastInputBytesReceivedMs: Long = 0L
+
+    /** Set while something covers the whole picture: it is then decoded, but drawn only once a second. */
+    @Volatile var pictureCovered = false
+
+    /** Whether the newest picture was left out for [pictureCovered], so that an older one is on the screen. */
+    @Volatile var pictureStale = false
+        private set
 
     // The bundled decoder can render directly to a surface or through the GLES YUV sink.
     // Bundled output has no MediaCodec presentation-timestamp accounting.
@@ -1020,6 +1036,7 @@ class VideoDecoder(
         framesDropped = 0L
         framesSkippedAtRender = 0L
         codecFallbackUsed = false
+        slowWindows = 0
         restartsSinceLastFrame = 0
     }
 
@@ -1634,8 +1651,7 @@ class VideoDecoder(
             FeedOwner(self, codec ?: return, inputBuffers, startTime, currentCodecType, frameQueue, decoderGeneration, outputTiming)
         }
         AppLog.i(
-            "Feed thread started (queue holds $frameQueueCapacity frames, " +
-                "${VideoFeedQueuePolicy.heldMsAt(streamFps)}ms at ${streamFps}fps)"
+            "Feed thread started (queue holds $frameQueueCapacity frames)"
         )
         // Read once, not per frame: avoid SharedPreferences on the hot path and do not silently
         // change a running session's debug hold after its startup diagnostic has been emitted.
@@ -1721,11 +1737,13 @@ class VideoDecoder(
         minPooledFrameBytes = if (constrained) MIN_POOLED_FRAME_BYTES_CONSTRAINED else MIN_POOLED_FRAME_BYTES
         pooledByteBudget = if (constrained) CONSTRAINED_POOL_BUDGET_BYTES else Int.MAX_VALUE
 
-        val capacity = VideoFeedQueuePolicy.capacityFor(streamFps)
+        // Forced software decoding can shed at a full queue, so that keeps the deep one.
+        val capacity = if (settings.smoothMode != SmoothMode.OFF && !settings.forceSoftwareDecoding)
+            VideoFeedQueuePolicy.shortCapacityFor(streamFps) else VideoFeedQueuePolicy.capacityFor(streamFps)
         if (capacity == frameQueueCapacity) return
         AppLog.i(
             "VideoDecoder: feed queue resized $frameQueueCapacity -> $capacity frames " +
-                "(${VideoFeedQueuePolicy.heldMsAt(streamFps)}ms at ${streamFps}fps)"
+                "at ${streamFps}fps"
         )
         frameQueueCapacity = capacity
         frameQueue = ArrayBlockingQueue<PendingFrame>(capacity)
@@ -2151,6 +2169,7 @@ class VideoDecoder(
             // built before the ladder existed, so a component that rejects everything optional lands
             // on the previous behaviour rather than on a failed session.
             val tiers = DecoderConfigLadder.tiers(
+                realtimeRequested = settings.smoothMode != SmoothMode.OFF,
                 codecName = bestCodec,
                 sdkInt = Build.VERSION.SDK_INT,
                 // From the same report the capability line printed, so the ladder and that line can
@@ -2587,6 +2606,7 @@ class VideoDecoder(
                 "codec=$currentCodecName, presented=$presented (${presentedFps}fps)" +
                 (if (latency == null) "" else ", $latency")
         )
+        if (VideoBackpressurePolicy.isHeldUp(elapsed, inputWait, enqueueWait, dropped) && ++slowWindows == SmoothMode.SLOW_WINDOWS) onTooSlow?.invoke()
         reportBackpressure(elapsed, inputWait, dropped, warn)
     }
 
@@ -2769,6 +2789,11 @@ class VideoDecoder(
                         if (!running || outputThread !== self) break@outputLoop
                         if (render) deadline = timing?.admit(platformTiming, hasReplacement) ?: deadline
                         render = render && deadline != Long.MIN_VALUE
+                        // Never a picture that repairs the stream; and some, so that no watchdog sees a frozen display.
+                        val unseen = render && pictureCovered && !repairEligible &&
+                            elapsedRealtime() - lastFrameRenderedMs < COVERED_FRAME_MS
+                        if (unseen) render = false
+                        if (render || unseen) pictureStale = unseen
                         timing?.releasing(outputPts, deadline, render)
                         // Only direct-display admission returns a future deadline.
                         if (render && deadline != 0L && Build.VERSION.SDK_INT >= 21) {
@@ -2832,6 +2857,8 @@ class VideoDecoder(
                                     framesPresented++
                                     presented = true
                                 }
+                            } else if (unseen) {
+                                // Neither a fault nor a sign that the unit is too slow.
                             } else if (!outcome.renders) {
                                 framesConcealed++
                             } else {

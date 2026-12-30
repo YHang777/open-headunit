@@ -620,6 +620,16 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         sendProjectionVideoFocus(gain = true, unsolicited = true)
     }
 
+    /** Full-screen lyrics hide the map, which then need not be drawn. */
+    private fun setPictureCovered(covered: Boolean) {
+        videoDecoder.pictureCovered = covered
+        if (covered) return
+        // A map that stands still sends no new picture, so ask for one if the last was left out.
+        watchdogHandler.postDelayed({
+            if (isForeground && !videoDecoder.pictureCovered && videoDecoder.pictureStale) sendProjectionVideoFocus(gain = true, unsolicited = true)
+        }, UNCOVER_CHECK_MS)
+    }
+
     /**
      * Sends video-focus changes without allowing a gain request to reclaim the screen while
      * a device feature, such as the reverse camera, has paused projection. Loss is still allowed.
@@ -930,7 +940,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         lastDisplayStallRecoveryMs = now
         val reason = if (collapsed) "$longFramesInWindow slow frames in window" else "no draw for ${now - effectiveDrawn}ms"
 
-        val effectiveMode = forcedViewModeOverride ?: settings.viewMode
+        val effectiveMode = forcedViewModeOverride ?: settings.wantedViewMode
         // Both MediaCodec and FFmpeg can render to a Surface after a consumer stalls.
         val shouldFallBack = ProjectionWatchdogPolicy.shouldFallBackToSurface(
             displayStallRecoveries, effectiveMode == Settings.ViewMode.SURFACE
@@ -991,6 +1001,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
                 text = getString(R.string.renderer_confirm_yes)
                 setOnClickListener {
                     settings.pendingRendererConfirm = false
+                    if (settings.smoothMode != com.andrerinas.openheadunit.utils.SmoothMode.OFF && settings.directDisplayFails == null) settings.directDisplayFails = false
                     rendererConfirmResolved = true
                     dismissRendererConfirmBanner()
                 }
@@ -1157,8 +1168,11 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
      * user can find one that draws. Clears any stall-recovery override so the manual choice wins. */
     private fun cycleRenderer() {
         val order = listOf(Settings.ViewMode.TEXTURE, Settings.ViewMode.SURFACE, Settings.ViewMode.GLES)
-        val current = forcedViewModeOverride ?: settings.viewMode
-        val next = order[(order.indexOf(current).coerceAtLeast(0) + 1) % order.size]
+        val current = forcedViewModeOverride ?: settings.wantedViewMode
+        // Smooth mode would choose the direct one again, so from here on it leaves the renderer alone.
+        val direct = current == Settings.ViewMode.SURFACE && settings.smoothMode != com.andrerinas.openheadunit.utils.SmoothMode.OFF && settings.directDisplayFails != true
+        if (settings.smoothMode != com.andrerinas.openheadunit.utils.SmoothMode.OFF) settings.directDisplayFails = true
+        val next = if (direct) Settings.ViewMode.TEXTURE else order[(order.indexOf(current).coerceAtLeast(0) + 1) % order.size]
         forcedViewModeOverride = null
         settings.viewMode = next
         settings.commit()
@@ -1454,6 +1468,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         lyricsView = com.andrerinas.openheadunit.lyrics.LyricsView(this, settings).also { lyrics ->
             lyrics.picture = { if (::projectionView.isInitialized) projectionView as View else null }
             lyrics.onFullScreen = { phoneBatteryView?.setCovered(it) }
+            lyrics.onCovering = ::setPictureCovered
             lyrics.onKey = { key ->
                 commManager.sendLogicalKey(key, true, source = CommManager.SOURCE_SCREEN)
                 commManager.sendLogicalKey(key, false, source = CommManager.SOURCE_SCREEN)
@@ -3336,6 +3351,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
     companion object {
         /** Long enough for a surface callback to arrive first on a return, short enough to beat the stall window. */
         private const val RETURN_REARM_DELAY_MS = 300L
+        private const val UNCOVER_CHECK_MS = 300L
         /** Shortest gap between two "Locked" hints. */
         private const val LOCKED_HINT_INTERVAL_MS = 5_000L
         /** Shortest gap between two restarts of the idle countdown by touches and keys. */
@@ -3490,7 +3506,9 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
 
         // forcedViewModeOverride is set by the display-stall recovery to pin SurfaceView for the
         // rest of the session (issue #650); otherwise honor the user's chosen viewMode.
-        val mode = forcedViewModeOverride ?: settings.viewMode
+        val mode = forcedViewModeOverride ?: settings.wantedViewMode
+        // Until it was answered once, ask whether there is a picture: nothing can tell by itself.
+        if (forcedViewModeOverride == null && mode != settings.viewMode && settings.directDisplayFails == null) settings.pendingRendererConfirm = true
         AppLog.i(
             "Projection backend: viewMode=$mode override=${forcedViewModeOverride != null} " +
                 "SoC=${Build.HARDWARE} board=${Build.BOARD} mfr=${Build.MANUFACTURER} " +

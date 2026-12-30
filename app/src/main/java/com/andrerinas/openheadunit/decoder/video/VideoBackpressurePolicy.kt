@@ -49,6 +49,13 @@ object VideoBackpressurePolicy {
         return inputWaitMs * 100 >= windowMs * WAIT_PERCENT
     }
 
+    /**
+     * Whether the codec held the picture up in this window, with or without a loss. A full queue paces the phone
+     * instead of shedding, so a codec at its limit can stay behind for a whole drive without one dropped frame.
+     */
+    fun isHeldUp(windowMs: Long, inputWaitMs: Long, enqueueWaitMs: Long, dropped: Long): Boolean =
+        windowMs > 0 && enqueueWaitMs * 100 >= windowMs * WAIT_PERCENT || isBackpressureWindow(windowMs, inputWaitMs, dropped)
+
     /** Whether enough of those windows have been seen to say so, once per decoder session. */
     fun shouldReport(backpressureWindows: Int, alreadyReported: Boolean): Boolean =
         !alreadyReported && backpressureWindows >= WINDOWS_BEFORE_REPORT

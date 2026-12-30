@@ -271,6 +271,7 @@ class SystemUIInsetsTest {
             dpiPixelDensity = 160
             pixelAspectRatioE4 = 10000
             narrowBandProfileCap = false
+            smoothMode = SmoothMode.OFF
             videoProfileStarvationCapStored = false
             enableRotary = true
             insetLeft = sideInset

@@ -309,6 +309,20 @@ class LyricsFlowTest {
         assertEquals(LyricsAnimation.SLIDE.ordinal, settings.lyricsAnimation)
     }
 
+    @Test fun `the map counts as hidden only while the lyrics are over all of it`() {
+        settings.lyricsAnimation = LyricsAnimation.OFF.ordinal
+        val told = mutableListOf<Boolean>()
+        view.onCovering = { told += it }
+        song("A"); play(0, 5)
+        press(R.string.lyrics_full)
+        assertFalse("still fading in", true in told)
+        pass(1000); assertTrue(told.last())
+        view.setHiddenByHost(true); assertFalse(told.last())
+        view.setHiddenByHost(false); pass(1000); assertTrue(told.last())
+        press(R.string.lyrics_full); assertFalse(told.last())
+        pass(1000); assertFalse(told.last())
+    }
+
     @Test fun `a song's picture comes with it and goes with it`() {
         fun told(title: String, art: String) = now.metadata(MediaPlayback.MediaMetaData.newBuilder().setSong(title).setArtist("x")
             .setAlbumArt(com.google.protobuf.ByteString.copyFromUtf8(art)).build(), SystemClock.elapsedRealtime())

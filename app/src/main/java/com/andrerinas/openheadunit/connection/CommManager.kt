@@ -29,6 +29,7 @@ import com.andrerinas.openheadunit.utils.ConnectionIssue
 import com.andrerinas.openheadunit.utils.ConnectionIssues
 import com.andrerinas.openheadunit.main.BackgroundNotification
 import com.andrerinas.openheadunit.ssl.SingleKeyKeyManager
+import com.andrerinas.openheadunit.utils.SmoothMode
 import com.andrerinas.openheadunit.utils.Settings
 import com.andrerinas.openheadunit.connection.self.SelfLaunchRoutePolicy
 import com.andrerinas.openheadunit.connection.self.SelfLauncherManager
@@ -112,6 +113,18 @@ class CommManager(
         Thread({
             try { aapSslContext } catch (e: Exception) { AppLog.e("CommManager: TLS context warm-up failed", e) }
         }, "TlsWarm").start()
+    }
+
+    init {
+        // Kept at once and not at the end of the drive: a unit that loses power with the car never sees that end.
+        videoDecoder.onTooSlow = {
+            if (settings.smoothMode == SmoothMode.AUTOMATIC) {
+                val before = settings.smoothStep
+                val rows = minOf(HeadUnitScreenConfig.getNegotiatedWidth(), HeadUnitScreenConfig.getNegotiatedHeight())
+                settings.measuredSmoothStep = SmoothMode.stepAfter(before, rows, videoDecoder.slowWindows)
+                AppLog.i("Smooth mode: the decoder is too slow on step $before; the next connection asks for step ${settings.measuredSmoothStep}")
+            }
+        }
     }
 
     enum class DisconnectReason { CONNECTION_ENDED, SETTINGS_RESTART, PROJECTION_UNRAISED }
@@ -2089,9 +2102,9 @@ class CommManager(
             ProjectionSessionSummary(
                 endedAtMs = System.currentTimeMillis(),
                 codec = decoder.finalCodec.settingsValue,
-                viewMode = settings.viewMode,
+                viewMode = settings.wantedViewMode,
                 resolutionId = settings.resolutionId,
-                fpsLimit = settings.fpsLimit,
+                fpsLimit = settings.wantedFps,
                 codecFallback = decoder.codecFallbackUsed,
                 rendererRecoveries = renderer.recoveries,
                 forcedSurface = renderer.forcedSurface,

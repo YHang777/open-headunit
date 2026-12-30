@@ -81,7 +81,7 @@ object LyricsRepository {
         }
     }
 
-    private const val FILL_GAP_MS = 5000L
+    private const val FILL_GAP_MS = 20_000L
 
     /** By the phone when it is linked: the pages searched are a hundred times the words. Else by this unit itself. */
     private fun lookUp(context: Context, track: NowPlaying.Track, simplified: SimplifiedChinese, now: Boolean): String? {

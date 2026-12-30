@@ -12,7 +12,9 @@ object VideoDecoderBackendPolicy {
     ): Boolean = forceSoftware &&
         softwareDecoder == Settings.SoftwareVideoDecoder.BUNDLED_FFMPEG && available(codec)
 
-    fun videoAckWindow(wireless: Boolean, bundled: Boolean): Int = when {
+    /** [short] keeps less video on its way, which is delay on a unit that cannot keep up. */
+    fun videoAckWindow(wireless: Boolean, bundled: Boolean, short: Boolean = false): Int = when {
+        short -> 6
         bundled -> if (wireless) 6 else 8
         else -> if (wireless) 12 else 16
     }

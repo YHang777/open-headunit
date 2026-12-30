@@ -33,7 +33,7 @@ object SettingsFilterPolicy {
         // Graphic
         "resolution", "displays", "customInsets", "pixelAspectRatioE4", "viewMode", "hudMirroring",
         // Video
-        "videoCodec", "narrowBandProfileCap", "debugVideoLowLatency",
+        "videoCodec", "narrowBandProfileCap", "smoothMode", "debugVideoLowLatency",
         // Audio
         "staticAudioFocus", "playbackFocusMode", "playbackFocusModeStaticHint", "speedVolumeMode",
         "audioStreamSettings", "useAAudioOutput", "useAacAudio", "attachHwDspEqualizer",

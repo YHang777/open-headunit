@@ -57,6 +57,9 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
     private val moving = LineMotion(current, listOf(next, later), large = false)
     private var fullScreen = false
     var onFullScreen: (Boolean) -> Unit = {}
+    /** Told true once the lyrics hide all of Android Auto, and false before they no longer do. */
+    var onCovering: (Boolean) -> Unit = {}
+    private val covering = Runnable { onCovering(fullScreen && visibility == View.VISIBLE) }
     private var scope: CoroutineScope? = null
     private var art: ByteString? = null
     private var coverMade: Any? = null
@@ -131,6 +134,7 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         if (fullScreen == on) return
         fullScreen = on
         onFullScreen(on)
+        coverSoon()
         expand.icon = if (on) IconButton.Icon.SHRINK else IconButton.Icon.EXPAND
         full.motion.stop()
         moving.stop()
@@ -166,7 +170,13 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
 
     private fun takePicture() = BlurredPicture.take(picture()) { if (fullScreen) full.setPicture(it) }
 
-    fun setHiddenByHost(hidden: Boolean) { hiddenByHost = hidden; layoutParts() }
+    fun setHiddenByHost(hidden: Boolean) { hiddenByHost = hidden; layoutParts(); coverSoon() }
+
+    /** Only after the lyrics have faded in: until then Android Auto shows through. */
+    private fun coverSoon() {
+        removeCallbacks(covering)
+        if (fullScreen && visibility == View.VISIBLE) postDelayed(covering, OPEN_MS + 200) else onCovering(false)
+    }
 
     /** Places the lyrics for the current size and settings. */
     fun layoutParts() {
@@ -292,7 +302,10 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
                     AppLog.d("Lyrics: line $index at ${found.lines.getOrNull(index)?.atMs ?: 0}ms")
                 }
                 (if (fullScreen) full.motion else moving).follow(sungMs, !nowPlaying.isPlaying.value)
-                delay(TICK_MS)
+                // Until the next line, but not for so long that a seek or a pause would show late.
+                val longest = if (LyricsAnimation.of(settings.lyricsAnimation).lasting) TICK_LASTING_MS else TICK_MS
+                val ahead = found.lines.getOrNull(index + 1)?.atMs?.minus(position) ?: longest
+                delay(if (nowPlaying.isPlaying.value) ahead.coerceIn(TICK_MIN_MS, longest) else longest)
             }
         }
     }
@@ -362,6 +375,8 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         moving.stop()
         full.motion.stop()
         removeCallbacks(hideHint)
+        removeCallbacks(covering)
+        onCovering(false)
         super.onDetachedFromWindow()
     }
 
@@ -409,10 +424,12 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         const val NONE_MS = 5_000L
         val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         const val SETTLE_MS = 400L
-        const val TICK_MS = 150L
+        const val TICK_MS = 400L
+        const val TICK_LASTING_MS = 150L
+        const val TICK_MIN_MS = 40L
         const val RETRY_MS = 15_000L
         const val UNSURE_TRIES = 3
         const val FILL_MS = 180_000L
-        const val FILL_SONGS = 20 // A few at a time: it can be the phone's mobile data.
+        const val FILL_SONGS = 5 // A few at a time: it can be the phone's mobile data.
     }
 }

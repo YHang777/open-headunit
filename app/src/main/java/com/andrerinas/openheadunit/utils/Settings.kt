@@ -1535,6 +1535,50 @@ class Settings(private val context: Context) {
         get() = prefs.getInt("fps-limit", 60)
         set(value) { prefs.edit().putInt("fps-limit", value).apply() }
 
+    /** A new choice, like a new resolution or frame rate, forgets what was measured. */
+    var smoothMode: SmoothMode
+        get() = SmoothMode.of(prefs.getInt("smooth-mode", 0))
+        set(value) { prefs.edit().putInt("smooth-mode", value.ordinal).remove("smooth-step").remove("direct-display-fails").apply() }
+
+    /** The step that earlier drives showed to be needed, for [SmoothMode.AUTOMATIC]. */
+    var measuredSmoothStep: Int
+        get() = prefs.getInt("smooth-step", SmoothMode.AS_SET)
+        set(value) { prefs.edit().putInt("smooth-step", value).apply() }
+
+    private var claimed: Pair<String, Int>? = null
+
+    /** What the decoder says it manages; asked once for each codec and frame rate. */
+    private fun claimedSmoothStep(): Int {
+        val mime = if (videoCodec == "H.265") "video/hevc" else "video/avc"
+        val key = "$mime $fpsLimit"
+        claimed?.let { if (it.first == key) return it.second }
+        val step = SmoothMode.claimedStep(fpsLimit, SmoothMode.isWeakChip(Build.HARDWARE, Build.BOARD, Build.DEVICE, Build.MODEL)) { w, h, fps ->
+            com.andrerinas.openheadunit.decoder.video.DecoderCapabilityReport.query(mime, w, h, fps)?.adequate
+        }
+        AppLog.i("Smooth mode: the decoder claims step $step for $key fps")
+        claimed = key to step
+        return step
+    }
+
+    val smoothStep: Int
+        get() = when (smoothMode) {
+            SmoothMode.AUTOMATIC -> maxOf(measuredSmoothStep, claimedSmoothStep())
+            SmoothMode.LIGHTEST -> SmoothMode.FEWER_FRAMES
+            else -> SmoothMode.AS_SET
+        }
+
+    /** [fpsLimit], lowered by [smoothMode]. */
+    val wantedFps: Int get() = if (smoothStep >= SmoothMode.FEWER_FRAMES) minOf(fpsLimit, 30) else fpsLimit
+
+    /** Whether this unit showed no picture when drawn straight to the display; null while never tried. */
+    var directDisplayFails: Boolean?
+        get() = if (prefs.contains("direct-display-fails")) prefs.getBoolean("direct-display-fails", false) else null
+        set(value) { prefs.edit().apply { if (value == null) remove("direct-display-fails") else putBoolean("direct-display-fails", value) }.apply() }
+
+    /** [viewMode], or the direct one for [smoothMode]. That one cannot mirror. */
+    val wantedViewMode: ViewMode
+        get() = if (smoothMode != SmoothMode.OFF && !hudMirroring && directDisplayFails != true) ViewMode.SURFACE else viewMode
+
     /**
      * Whether a wireless session on a radio with no 5 GHz band is asked for less than the settings
      * above say. On by default: measured on such a link, a full-rate stream carried no frame at all.

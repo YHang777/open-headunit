@@ -74,6 +74,14 @@ object VideoFeedQueuePolicy {
     fun capacityFor(fpsLimit: Int): Int =
         (safeRate(fpsLimit) * FRAME_QUEUE_MS / 1000).coerceIn(MIN_CAPACITY, MAX_CAPACITY)
 
+    /**
+     * Frames held for smooth mode. On a codec that never catches up every one of them is delay on the screen, and a
+     * full queue paces the phone ([VideoFeedThrottlePolicy]) rather than losing a frame, so it need not cover the patience.
+     */
+    fun shortCapacityFor(fpsLimit: Int): Int = (safeRate(fpsLimit) * SHORT_QUEUE_MS / 1000).coerceIn(4, MIN_CAPACITY)
+
+    const val SHORT_QUEUE_MS = 134
+
     /** How much video [capacityFor] holds at [fpsLimit], in milliseconds. */
     fun heldMsAt(fpsLimit: Int): Long =
         capacityFor(fpsLimit) * 1000L / safeRate(fpsLimit)

@@ -261,7 +261,8 @@ internal class AapControlMedia(
             // throughput when bundled decoding is not selected or unavailable for this codec.
             // Credits count complete DATA messages, not individual keyframe fragments; the
             // transport queue separately bounds peers that exceed the advertised window.
-            return VideoDecoderBackendPolicy.videoAckWindow(aapTransport.isWireless, bundled)
+            return VideoDecoderBackendPolicy.videoAckWindow(aapTransport.isWireless, bundled,
+                short = aapTransport.settings.smoothMode != com.andrerinas.openheadunit.utils.SmoothMode.OFF)
         }
 
         if (channel == Channel.ID_AUD && aapTransport.isWireless) {

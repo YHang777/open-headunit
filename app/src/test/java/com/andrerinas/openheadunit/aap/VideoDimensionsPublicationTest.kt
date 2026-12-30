@@ -247,7 +247,7 @@ class VideoDimensionsPublicationTest {
                 enteredFps.countDown()
                 check(resumeFps.await(10, TimeUnit.SECONDS)) { "FPS lookup was never released" }
                 30
-            }.whenever(f.settings).fpsLimit
+            }.whenever(f.settings).wantedFps
             val selector = Thread {
                 try { assertTrue(f.decoder.selectFormat(800, 480, 30)) }
                 catch (error: Throwable) { failure.set(error) }
