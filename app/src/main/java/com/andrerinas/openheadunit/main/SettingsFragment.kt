@@ -2971,7 +2971,7 @@ class SettingsFragment : Fragment() {
             }
         ))
 
-        val batteryPositions = arrayOf("Off", "Beside the battery icon", "Top left", "Top right", "Bottom right")
+        val batteryPositions = arrayOf("Off", "Automatic", "Top left", "Top right", "Bottom right")
         items.add(SettingItem.SettingEntry(
             stableId = "phoneBatteryPosition",
             nameResId = R.string.phone_battery_percent,

@@ -21,13 +21,16 @@ import com.andrerinas.openheadunit.utils.Settings
 import com.andrerinas.openheadunit.view.PhoneBatteryPlacement
 import kotlinx.coroutines.CoroutineScope
 import kotlin.math.abs
+import com.google.protobuf.ByteString
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -53,6 +56,11 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
     private val full = FullLyrics(context)
     private val moving = LineMotion(current, listOf(next, later), large = false)
     private var fullScreen = false
+    var onFullScreen: (Boolean) -> Unit = {}
+    private var scope: CoroutineScope? = null
+    private var art: ByteString? = null
+    private var coverMade: Any? = null
+    private var coverJob: Job? = null
     /** Android Auto's picture, for the blur behind the lyrics on the whole screen. */
     var picture: () -> View? = { null }
     /** Sends a music key to the phone. */
@@ -86,8 +94,14 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         @Suppress("DEPRECATION") hint.setBackgroundDrawable(hintShape)
         hint.visibility = View.GONE
         motion.setOnClickListener {
-            settings.lyricsAnimation = (settings.lyricsAnimation + 1) % LyricsAnimation.values().size
-            hint(LyricsAnimation.of(settings.lyricsAnimation).label)
+            val all = LyricsAnimation.values()
+            // On the song card there is no room for the scenes.
+            settings.lyricsAnimation = (1..all.size).map { (settings.lyricsAnimation + it) % all.size }.first { fullScreen || !all[it].staged }
+            hint(all[settings.lyricsAnimation].label)
+            moving.stop()
+            full.motion.stop()
+            if (fullScreen) layoutParts()
+            prepareCover()
             animateIn()
         }
         button.setOnClickListener { if (fullScreen) nextSize() else { open = !open; layoutParts() } }
@@ -116,6 +130,7 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
     private fun setFullScreen(on: Boolean) {
         if (fullScreen == on) return
         fullScreen = on
+        onFullScreen(on)
         expand.icon = if (on) IconButton.Icon.SHRINK else IconButton.Icon.EXPAND
         full.motion.stop()
         moving.stop()
@@ -126,7 +141,27 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
             full.animate().alpha(1f).setDuration(OPEN_MS).start()
         }
         layoutParts()
+        prepareCover()
         animateIn()
+    }
+
+    /** Unpacks the song's picture, and only when a scene shows it. */
+    private fun prepareCover() {
+        val how = LyricsAnimation.of(settings.lyricsAnimation)
+        val size = SongStage.coverSize(width, height)
+        val wanted = Triple(art, how, size)
+        if (!fullScreen || !how.cover || width == 0 || wanted == coverMade) return
+        coverMade = wanted
+        coverJob?.cancel()
+        coverJob = scope?.launch {
+            // The picture often follows the song's name; an empty cover in between would only flicker.
+            if (wanted.first == null) delay(NO_ART_MS)
+            val (cover, blur) = withContext(LyricsRepository.background) {
+                val picture = wanted.first?.let { SongPicture.decode(it.toByteArray(), size) }
+                (if (how == LyricsAnimation.RECORD) SongPicture.record(picture, size) else SongPicture.card(picture, size)) to picture?.let(BlurredPicture::of)
+            }
+            full.setCover(cover, blur)
+        }
     }
 
     private fun takePicture() = BlurredPicture.take(picture()) { if (fullScreen) full.setPicture(it) }
@@ -163,6 +198,7 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         val right = if (fullScreen) width - px(FULL_EDGE) else px(CARD_EDGE) + cardWidth - px(12)
         val y = if (fullScreen) height - px(FULL_EDGE) - size else px(CARD_EDGE) + shadeHeight - size
         fun put(it: View, x: Int) { it.layoutParams = LayoutParams(size, size, Gravity.LEFT or Gravity.TOP).apply { setMargins(x, y, 0, 0) } }
+        full.setStyle(LyricsAnimation.of(settings.lyricsAnimation))
         full.placeControls(px(FULL_BUTTON), px(FULL_EDGE))
         put(motion, left)
         put(button, right - size)
@@ -210,14 +246,17 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         if (!settings.lyricsView) return@coroutineScope
         // Every few minutes, as internet may come and go during a drive.
         val lookups = this
+        scope = this
+        coverMade = null
         launch { while (true) { LyricsRepository.fillMissed(context, FILL_SONGS); delay(FILL_MS) } }
         launch { PhoneLink.connected.collect { if (it) LyricsRepository.fillMissed(context, FILL_SONGS) } }
-        // The map moves on behind the words.
         launch { nowPlaying.isPlaying.collect(full::setPlaying) }
-        launch { while (true) { delay(PICTURE_MS); if (fullScreen) takePicture() } }
+        launch { nowPlaying.art.collect { art = it; prepareCover() } }
+        // The blur follows the map now and then only: reading the screen back is slow on some units.
+        launch { while (true) { delay(PICTURE_MS); if (fullScreen && !LyricsAnimation.of(settings.lyricsAnimation).cover) takePicture() } }
         var kept: Pair<NowPlaying.Track, Lyrics>? = null
         nowPlaying.track.collectLatest { track ->
-            full.setSong(track?.let { listOf(it.title, it.artist).filter(String::isNotEmpty).joinToString("  ·  ") }.orEmpty())
+            full.setSong(track?.title.orEmpty(), track?.artist.orEmpty())
             if (track == null) { message(R.string.lyrics_waiting); return@collectLatest }
             // The length can come late, or change by a little: words already showing then stay.
             val old = kept?.takeIf { (was, _) -> was.title == track.title && was.artist == track.artist }
@@ -234,6 +273,7 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
                 return@collectLatest
             }
             kept = track to found
+            full.stage.words.setLines(listOf(NOTE) + found.lines.map { it.text.ifEmpty { NOTE } })
             var last = Int.MIN_VALUE
             while (true) {
                 // The phone's position runs ahead of the speakers by what the music buffer holds.
@@ -243,6 +283,7 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
                 sungMs = position - from
                 if (index != last) {
                     last = index
+                    full.stage.words.go(index + 1)
                     val line = found.lines.getOrNull(index)?.text.orEmpty()
                     val ahead = found.lines.drop(index + 1).filter { it.text.isNotEmpty() }
                     // Before the first line and in instrumental parts, a note stands in for the words.
@@ -297,6 +338,8 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         // The whole screen stays, also without words, so that songs can be skipped through on it.
         full.motion.stop()
         full.show("", status.text.toString(), "")
+        full.stage.words.setLines(listOf(status.text.toString()))
+        full.stage.words.go(0)
         full.fit(LyricsSize.of(settings.lyricsSize), width, height)
         showParts()
     }
@@ -311,6 +354,7 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
     private fun animateIn() {
         val line = shown?.first ?: return
         val how = LyricsAnimation.of(settings.lyricsAnimation)
+        if (fullScreen && how.staged) return // It scrolls by itself.
         (if (fullScreen) full.motion else moving).enter(how, rise * if (fullScreen) 8 else 3, singMs, sungMs, line != NOTE)
     }
 
@@ -344,7 +388,6 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
 
     private fun TextView.style() {
         includeFontPadding = false
-        setShadowLayer(6f, 0f, 1f, 0x99000000.toInt())
         ellipsize = TextUtils.TruncateAt.END
         maxLines = 1
     }
@@ -354,7 +397,8 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         const val FULL_BUTTON = 60
         const val FULL_EDGE = 24
         const val OPEN_MS = 280L
-        const val PICTURE_MS = 2_000L
+        const val PICTURE_MS = 20_000L
+        const val NO_ART_MS = 1_200L
         const val HINT_MS = 1_800L
         // Android Auto's song card, in its dp; the rest is in LyricsLayout.
         const val CARD_EDGE = 10

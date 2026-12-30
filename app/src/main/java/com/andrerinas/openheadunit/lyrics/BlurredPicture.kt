@@ -13,26 +13,39 @@ import android.view.View
 object BlurredPicture {
     private const val WIDTH = 96
     private const val HEIGHT = 54
+    private const val SHADE = 40 // Percent of the light that is left.
+    private const val ART_SHADE = 50
 
     /** Calls [done] on the main thread, or never when this unit cannot read the picture back (before Android 7). */
     fun take(source: View?, done: (Bitmap) -> Unit) {
+        if (source == null) return
+        val main = Handler(Looper.getMainLooper())
+        fun finish(picture: Bitmap) = LyricsRepository.background.executor.execute { blurred(picture, SHADE); main.post { done(picture) } }
         val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         try {
             when {
-                source is TextureView -> source.getBitmap(bitmap)?.let { done(blurred(it)) }
+                source is TextureView -> source.getBitmap(bitmap)?.let(::finish)
                 source is SurfaceView && Build.VERSION.SDK_INT >= 24 && source.holder.surface.isValid ->
-                    PixelCopy.request(source, bitmap, { if (it == PixelCopy.SUCCESS) done(blurred(bitmap)) }, Handler(Looper.getMainLooper()))
+                    PixelCopy.request(source, bitmap, { if (it == PixelCopy.SUCCESS) finish(bitmap) }, main)
             }
         } catch (_: IllegalArgumentException) {
             // The surface went away in between; the next try gets it.
         }
     }
 
-    private fun blurred(bitmap: Bitmap): Bitmap {
-        val pixels = IntArray(WIDTH * HEIGHT)
-        bitmap.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
-        blur(pixels, WIDTH, HEIGHT, 6)
-        bitmap.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
+    /** A backdrop out of a song's picture. */
+    fun of(art: Bitmap): Bitmap = blurred(Bitmap.createScaledBitmap(art, WIDTH / 2, HEIGHT / 2, true).copy(Bitmap.Config.ARGB_8888, true), ART_SHADE, 5)
+
+    /** Darkened here, once, rather than with a second layer over the whole screen in every frame. */
+    private fun blurred(bitmap: Bitmap, light: Int, radius: Int = 6): Bitmap {
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        blur(pixels, bitmap.width, bitmap.height, radius)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            pixels[i] = (255 shl 24) or ((p shr 16 and 255) * light / 100 shl 16) or ((p shr 8 and 255) * light / 100 shl 8) or ((p and 255) * light / 100)
+        }
+        bitmap.setPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         return bitmap
     }
 

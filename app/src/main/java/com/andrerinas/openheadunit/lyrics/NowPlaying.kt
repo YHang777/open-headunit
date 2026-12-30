@@ -1,6 +1,7 @@
 package com.andrerinas.openheadunit.lyrics
 
 import com.andrerinas.openheadunit.aap.protocol.proto.MediaPlayback
+import com.google.protobuf.ByteString
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -10,6 +11,9 @@ class NowPlaying {
 
     private val _track = MutableStateFlow<Track?>(null)
     val track = _track.asStateFlow()
+    private val _art = MutableStateFlow<ByteString?>(null)
+    /** The song's picture as the phone sent it, still packed. */
+    val art = _art.asStateFlow()
     private var baseMs = 0L
     private var baseAt = 0L
     private var skippedAt: Long? = null
@@ -23,6 +27,9 @@ class NowPlaying {
         // The same song told again without its length or singer is no other song.
         val next = if (told != null && told.title == before?.title && (told.artist == before.artist || told.artist.isEmpty()))
             Track(told.title, before.artist, if (told.durationSeconds > 0) told.durationSeconds else before.durationSeconds) else told
+        val sent = meta.albumArt.takeUnless { it.isEmpty }
+        if (sent != null) _art.value = sent
+        else if (next?.title != before?.title || next?.artist != before?.artist) _art.value = null
         if (next == before) return
         // Late duration or album details for the same song must not restart its position.
         // Nor must the first song after a reconnect, whose position may have come before its name.
@@ -53,7 +60,7 @@ class NowPlaying {
 
     @Synchronized fun positionMs(nowMs: Long): Long = if (playing) baseMs + (nowMs - baseAt).coerceAtLeast(0) else baseMs
 
-    @Synchronized fun clear() { _track.value = null; baseMs = 0; playing = false; skippedAt = null }
+    @Synchronized fun clear() { _track.value = null; _art.value = null; baseMs = 0; playing = false; skippedAt = null }
 
     companion object {
         private const val JITTER_MS = 250L

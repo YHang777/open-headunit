@@ -1453,6 +1453,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         }
         lyricsView = com.andrerinas.openheadunit.lyrics.LyricsView(this, settings).also { lyrics ->
             lyrics.picture = { if (::projectionView.isInitialized) projectionView as View else null }
+            lyrics.onFullScreen = { phoneBatteryView?.setCovered(it) }
             lyrics.onKey = { key ->
                 commManager.sendLogicalKey(key, true, source = CommManager.SOURCE_SCREEN)
                 commManager.sendLogicalKey(key, false, source = CommManager.SOURCE_SCREEN)

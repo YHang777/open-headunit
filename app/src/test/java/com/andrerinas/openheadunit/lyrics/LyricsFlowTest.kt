@@ -287,4 +287,35 @@ class LyricsFlowTest {
         }
         song("Z"); pass(700)
     }
+
+    @Test fun `the scenes keep to the song on the whole screen and are a slide on the card`() {
+        for (style in LyricsAnimation.values().filter { it.staged }) {
+            settings.lyricsAnimation = style.ordinal
+            song("A"); play(0, 5)
+            assertEquals("A1", line())
+            press(R.string.lyrics_full)
+            val words = all().filterIsInstance<ScrollText>().single()
+            assertTrue(words.isShown)
+            fun sung() = ScrollText::class.java.run { (getDeclaredField("lines").apply { isAccessible = true }.get(words) as List<*>)[getDeclaredField("at").apply { isAccessible = true }.getInt(words)] }
+            assertEquals("A1", sung())
+            play(5, 9); assertEquals("A2", sung())
+            song("B"); pass(20); assertFalse(sung().toString().startsWith("A"))
+            play(0, 13); assertEquals("B3", sung())
+            song("none"); play(0, 2); assertEquals(context.getString(R.string.lyrics_none), sung())
+            press(R.string.lyrics_full)
+        }
+        settings.lyricsAnimation = LyricsAnimation.OFF.ordinal
+        press(R.string.lyrics_animation) // The card passes the scenes over.
+        assertEquals(LyricsAnimation.SLIDE.ordinal, settings.lyricsAnimation)
+    }
+
+    @Test fun `a song's picture comes with it and goes with it`() {
+        fun told(title: String, art: String) = now.metadata(MediaPlayback.MediaMetaData.newBuilder().setSong(title).setArtist("x")
+            .setAlbumArt(com.google.protobuf.ByteString.copyFromUtf8(art)).build(), SystemClock.elapsedRealtime())
+        told("A", ""); assertNull(now.art.value)
+        told("A", "a"); assertEquals("a", now.art.value!!.toStringUtf8())
+        told("A", ""); assertEquals("a", now.art.value!!.toStringUtf8())
+        told("B", ""); assertNull(now.art.value)
+        told("C", "c"); now.clear(); assertNull(now.art.value)
+    }
 }

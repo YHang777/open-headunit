@@ -1943,8 +1943,8 @@
     <string name="lyrics_waiting">Waiting for a song</string>
     <string name="lyrics_searching">Looking for lyrics</string>
     <string name="lyrics_none">No lyrics for this song</string>
-    <string name="lyrics_offline">No internet. Check Headunit Link 1.5</string>
-    <string name="phone_battery_percent">Phone Battery Percentage</string>
+    <string name="lyrics_offline">No internet. Check Headunit Link 1.6</string>
+    <string name="phone_battery_percent">Phone Battery</string>
     <string name="phone_battery_percent_description">Shown over Android Auto. Needs the Headunit Link app on the phone.</string>
     <string name="hide_battery_level_label">Hide the Phone\'s Battery Level</string>
     <string name="hide_battery_level_help">Asks Android Auto not to show the phone\'s battery level on this unit\'s screen. Some newer Android Auto versions ignore this request. Applies at the next connection.</string>

@@ -1,5 +1,7 @@
 package com.andrerinas.openheadunit.aap
 
+import com.andrerinas.openheadunit.lyrics.LyricsSearch
+import com.andrerinas.openheadunit.lyrics.NowPlaying
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
@@ -44,6 +46,19 @@ class PhoneLinkTest {
                 val request = JSONObject(async(Dispatchers.IO) { second.getInputStream().bufferedReader().readLine() }.await())
                 second.getOutputStream().write((JSONObject().put("id", request.getInt("id")).put("status", 200).put("body", "歌词").toString() + "\n").toByteArray())
                 assertEquals("歌词", answer.await())
+
+                val out = second.getOutputStream(); val lines = second.getInputStream().bufferedReader()
+                suspend fun search(reply: JSONObject): Any? {
+                    val words = async(Dispatchers.IO) { try { PhoneLink.search(NowPlaying.Track("晴天", "周杰倫", 269), true) } catch (e: IOException) { e } }
+                    val asked = JSONObject(async(Dispatchers.IO) { lines.readLine() }.await())
+                    assertEquals("now", asked.getString("search")); assertEquals(269, asked.getInt("seconds"))
+                    out.write((reply.put("id", asked.getInt("id")).toString() + "\n").toByteArray())
+                    return words.await()
+                }
+                assertEquals("歌词", search(JSONObject().put("found", true).put("words", "歌词")))
+                assertNull(search(JSONObject().put("found", false)))
+                assertTrue(search(JSONObject().put("error", "x").put("unsure", true)) is LyricsSearch.Unsure)
+                assertTrue(search(JSONObject().put("duration", 1.0)) is PhoneLink.TooOld)
                 second.close()
             }
             link.cancel()

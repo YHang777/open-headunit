@@ -800,8 +800,16 @@ class AapService : Service() {
 
         if (!shouldSyncAaMediaMetadata()) return
         updateMediaSessionState(isPlayingFromStatus, lastAaPlaybackPaused)
+        // With its picture it is dear to post, so the time on it moves in steps.
+        val now = SystemClock.elapsedRealtime()
+        if (isPlayingFromStatus == notifiedPlaying && now - notifiedAt < NOTIFY_POSITION_MS) return
+        notifiedPlaying = isPlayingFromStatus
+        notifiedAt = now
         lastAaMediaMetadata?.let { updateMediaNotification(it) }
     }
+
+    private var notifiedPlaying: Boolean? = null
+    private var notifiedAt = 0L
 
     private fun resolveIsPlayingFromStatus(status: MediaPlayback.MediaPlaybackStatus): Boolean {
         if (!status.hasState()) return lastAaPlaybackIsPlaying ?: mediaSessionIsPlaying
@@ -5007,6 +5015,7 @@ class AapService : Service() {
     // -------------------------------------------------------------------------
 
     companion object {
+        private const val NOTIFY_POSITION_MS = 10_000L
         private const val CAR_MODE_OWNER_PREFS = "car_mode_owner"
         private const val CAR_MODE_HELD_KEY = "car-mode-held"
 

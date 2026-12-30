@@ -20,6 +20,9 @@ class IconButton(context: Context, icon: Icon) : View(context) {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2f; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val path = Path()
 
+    // Else Android draws a half-transparent button in a layer of its own, again with every frame of the map.
+    override fun hasOverlappingRendering() = false
+
     /** Drawn on a field of 24 by 24 in the middle of the button. */
     override fun onDraw(canvas: Canvas) {
         val radius = minOf(width, height) / 2f

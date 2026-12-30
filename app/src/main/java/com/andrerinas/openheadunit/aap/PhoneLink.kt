@@ -1,5 +1,7 @@
 package com.andrerinas.openheadunit.aap
 
+import com.andrerinas.openheadunit.lyrics.LyricsSearch
+import com.andrerinas.openheadunit.lyrics.NowPlaying
 import com.andrerinas.openheadunit.utils.AppLog
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Talks to the Headunit Link app on the phone, over the network Android Auto already uses. The phone
- * tells its battery level and fetches lyrics with its own internet, so this unit needs none.
+ * tells its battery level and finds lyrics with its own internet, so this unit needs none.
  * One JSON object per line. Without that app the port is closed and nothing else changes.
  */
 object PhoneLink {
@@ -35,6 +37,7 @@ object PhoneLink {
     private const val RETRY_MS = 20_000L
     private const val FIRST_RETRY_MS = 2000L
     private const val ANSWER_SECONDS = 25L
+    private const val SEARCH_SECONDS = 60L
 
     data class Route(val phone: InetAddress, val local: InetAddress?)
 
@@ -113,24 +116,38 @@ object PhoneLink {
         if (message.has("id")) waiting[message.getInt("id")]?.offer(message)
     }
 
+    /** The phone app is from before 1.6 and cannot search. */
+    class TooOld : IOException("the phone app is older than 1.6")
+
+    /** Has the phone search for a song's words; null when there are none. [now] drops the search before it. Blocks. */
+    fun search(track: NowPlaying.Track, now: Boolean): String? {
+        val reply = ask(JSONObject().put("search", if (now) "now" else "later").put("title", track.title)
+            .put("artist", track.artist).put("seconds", track.durationSeconds), SEARCH_SECONDS)
+        if (reply.optBoolean("unsure")) throw LyricsSearch.Unsure(IOException("phone: ${reply.optString("error")}"))
+        if (reply.has("error")) throw IOException("phone: ${reply.optString("error")}")
+        if (!reply.has("found")) throw TooOld()
+        return if (reply.getBoolean("found")) reply.getString("words") else null
+    }
+
     /** A page of a lyrics site through the phone, or null if the site refuses it. Blocks; throws without an answer. */
     fun fetch(url: String): String? {
+        val reply = ask(JSONObject().put("url", url), ANSWER_SECONDS)
+        if (reply.has("error")) throw IOException("phone: ${reply.optString("error")}")
+        if (!reply.has("status")) throw IOException("the phone app is older than 1.5")
+        return if (reply.getInt("status") == 200) reply.optString("body") else null
+    }
+
+    private fun ask(request: JSONObject, seconds: Long): JSONObject {
         val link = socket ?: throw IOException("no phone link")
         val id = ids.incrementAndGet()
         val answer = ArrayBlockingQueue<JSONObject>(1)
         waiting[id] = answer
         try {
-            val request = JSONObject().put("id", id).put("url", url)
             if (socket !== link) throw IOException("phone link lost")
             synchronized(this) {
-                link.getOutputStream().apply { write((request.toString() + "\n").toByteArray(Charsets.UTF_8)); flush() }
+                link.getOutputStream().apply { write((request.put("id", id).toString() + "\n").toByteArray(Charsets.UTF_8)); flush() }
             }
-            val reply = answer.poll(ANSWER_SECONDS, TimeUnit.SECONDS) ?: throw IOException("the phone did not answer")
-            if (reply.has("error")) throw IOException("phone: ${reply.optString("error")}")
-            if (!reply.has("status")) throw IOException("the phone app is older than 1.5")
-            return if (reply.getInt("status") == 200) reply.optString("body") else null
-        } catch (e: InterruptedException) {
-            throw IOException("interrupted")
+            return answer.poll(seconds, TimeUnit.SECONDS) ?: throw IOException("the phone did not answer")
         } finally {
             waiting.remove(id)
         }

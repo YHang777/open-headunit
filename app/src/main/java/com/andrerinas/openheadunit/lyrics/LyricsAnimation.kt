@@ -8,14 +8,19 @@ import android.view.animation.OvershootInterpolator
 /** How a new line comes in. The order is what is stored. */
 enum class LyricsAnimation(val label: String) {
     SLIDE("Slide"), FADE("Fade"), ZOOM_IN("Zoom in"), ZOOM_OUT("Zoom out"), POP("Pop"), DRIFT("Slow zoom"),
-    KARAOKE("Karaoke"), KARAOKE_ZOOM("Karaoke zoom"), OFF("Off");
+    KARAOKE("Karaoke"), KARAOKE_ZOOM("Karaoke zoom"), OFF("Off"),
+    ALBUM("3D album"), RECORD("Record"), CRAWL("3D crawl");
+
+    /** A whole scene, which only the whole screen has room for; see [SongStage]. On the song card it is a slide. */
+    val staged get() = this == ALBUM || this == RECORD || this == CRAWL
+    val cover get() = this == ALBUM || this == RECORD
 
     /** Runs for as long as the line is sung, rather than only as it comes in. */
     val lasting get() = this == DRIFT || this == KARAOKE || this == KARAOKE_ZOOM
     val fills get() = this == KARAOKE || this == KARAOKE_ZOOM
 
     companion object {
-        val LABELS: Array<String> get() = values().map { it.label }.toTypedArray()
+        val LABELS: Array<String> get() = values().map { if (it.staged) "${it.label} (full screen)" else it.label }.toTypedArray()
         fun of(value: Int): LyricsAnimation = values().getOrElse(value) { SLIDE }
 
         /** How long a line takes to sing: until the next one, but not on through an instrumental part. */
@@ -40,6 +45,7 @@ class LineMotion(private val current: KaraokeText, private val coming: List<View
         draw = null
         current.removeCallbacks(frame)
         current.sung = null
+        current.setLayerType(View.LAYER_TYPE_NONE, null)
         (coming + current).forEach {
             it.animate().cancel()
             it.translationY = 0f
@@ -55,7 +61,7 @@ class LineMotion(private val current: KaraokeText, private val coming: List<View
         current.removeCallbacks(frame)
         val at = sungMs()
         draw?.invoke(at.toFloat() / lengthMs) ?: return
-        if (!paused && at < lengthMs) current.postOnAnimation(frame)
+        if (!paused && at < lengthMs) current.postOnAnimationDelayed(frame, FRAME_MS)
     }
 
     private fun moveTo(sungMs: Long) {
@@ -84,6 +90,8 @@ class LineMotion(private val current: KaraokeText, private val coming: List<View
         if (how.lasting) {
             val from = if (how == LyricsAnimation.KARAOKE) 1f else if (large) 0.9f else 0.97f
             val to = if (how == LyricsAnimation.KARAOKE) 1f else if (large) 1.1f else 1.04f
+            // Scaled as a picture: letters drawn anew in every size are the dearest thing on a slow unit.
+            if (from != to) current.setLayerType(View.LAYER_TYPE_HARDWARE, null)
             draw = { part ->
                 current.scaleX = from + (to - from) * part
                 current.scaleY = current.scaleX
@@ -102,12 +110,12 @@ class LineMotion(private val current: KaraokeText, private val coming: List<View
         }
         for (it in coming + current) {
             if (it === current) { it.scaleX = scale; it.scaleY = scale }
-            if (how == LyricsAnimation.SLIDE) it.translationY = rise
-            it.alpha = if (how == LyricsAnimation.SLIDE) 0.4f else 0f
-            it.animate().translationY(0f).alpha(1f).scaleX(1f).scaleY(1f).setDuration(if (large) IN_MS + 130 else IN_MS)
+            if (how == LyricsAnimation.SLIDE || how.staged) it.translationY = rise
+            it.alpha = if (how == LyricsAnimation.SLIDE || how.staged) 0.4f else 0f
+            it.animate().withLayer().translationY(0f).alpha(1f).scaleX(1f).scaleY(1f).setDuration(if (large) IN_MS + 130 else IN_MS)
                 .setInterpolator(if (how == LyricsAnimation.POP) OvershootInterpolator(2.2f) else DecelerateInterpolator(1.6f)).start()
         }
     }
 
-    private companion object { const val IN_MS = 350L; const val SEEK_MS = 700L }
+    private companion object { const val IN_MS = 350L; const val SEEK_MS = 700L; const val FRAME_MS = 50L }
 }
