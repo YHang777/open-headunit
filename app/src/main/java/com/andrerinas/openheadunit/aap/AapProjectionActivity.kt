@@ -1272,7 +1272,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 // While locked, Back is the way to unlock: the system shows its PIN screen.
-                if (LockedInputPolicy.engaged) requestUnlock() else showExitDialog()
+                if (LockedInputPolicy.engaged) requestUnlock()
+                else if (lyricsView?.closeFullScreen() != true) showExitDialog()
             }
         })
 
@@ -1451,6 +1452,11 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             }
         }
         lyricsView = com.andrerinas.openheadunit.lyrics.LyricsView(this, settings).also { lyrics ->
+            lyrics.picture = { if (::projectionView.isInitialized) projectionView as View else null }
+            lyrics.onKey = { key ->
+                commManager.sendLogicalKey(key, true, source = CommManager.SOURCE_SCREEN)
+                commManager.sendLogicalKey(key, false, source = CommManager.SOURCE_SCREEN)
+            }
             container.addView(lyrics, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             container.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, orr, ob ->

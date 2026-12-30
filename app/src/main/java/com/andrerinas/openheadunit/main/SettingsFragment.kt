@@ -334,6 +334,7 @@ class SettingsFragment : Fragment() {
     private var pendingHideBatteryLevel by pending::hideBatteryLevel
     private var pendingLyricsView by pending::lyricsView
     private var pendingLyricsSize by pending::lyricsSize
+    private var pendingLyricsAnimation by pending::lyricsAnimation
     private var pendingPhoneBatteryPosition by pending::phoneBatteryPosition
     private var pendingHidePhoneSignal by pending::hidePhoneSignal
     private var pendingHideClock by pending::hideClock
@@ -868,6 +869,7 @@ class SettingsFragment : Fragment() {
         pendingHidePhoneSignal?.let { if (it != settings.hidePhoneSignal) settings.hidePhoneSignal = it }
         pendingLyricsView?.let { if (it != settings.lyricsView) settings.lyricsView = it }
         pendingLyricsSize?.let { if (it != settings.lyricsSize) settings.lyricsSize = it }
+        pendingLyricsAnimation?.let { if (it != settings.lyricsAnimation) settings.lyricsAnimation = it }
         pendingPhoneBatteryPosition?.let { if (it != settings.phoneBatteryPosition) settings.phoneBatteryPosition = it }
         pendingHideBatteryLevel?.let { if (it != settings.hideBatteryLevel) settings.hideBatteryLevel = it }
         pendingHideClock?.let { if (it != settings.hideClock) settings.hideClock = it }
@@ -2929,7 +2931,7 @@ class SettingsFragment : Fragment() {
             }
         ))
 
-        val lyricsSizes = arrayOf("Normal", "Large", "Extra large")
+        val lyricsSizes = com.andrerinas.openheadunit.lyrics.LyricsSize.LABELS
         val lyricsSize = pendingLyricsSize ?: settings.lyricsSize
         items.add(SettingItem.SettingEntry(
             stableId = "lyricsSize",
@@ -2941,6 +2943,26 @@ class SettingsFragment : Fragment() {
                     .setTitle(R.string.lyrics_size)
                     .setSingleChoiceItems(lyricsSizes, lyricsSize) { dialog, which ->
                         pendingLyricsSize = which
+                        checkChanges()
+                        dialog.dismiss()
+                        updateSettingsList()
+                    }
+                    .show()
+            }
+        ))
+
+        val lyricsAnimations = com.andrerinas.openheadunit.lyrics.LyricsAnimation.LABELS
+        val lyricsAnimation = pendingLyricsAnimation ?: settings.lyricsAnimation
+        items.add(SettingItem.SettingEntry(
+            stableId = "lyricsAnimation",
+            nameResId = R.string.lyrics_animation,
+            descriptionResId = R.string.lyrics_animation_description,
+            value = lyricsAnimations[lyricsAnimation],
+            onClick = { _ ->
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.lyrics_animation)
+                    .setSingleChoiceItems(lyricsAnimations, lyricsAnimation) { dialog, which ->
+                        pendingLyricsAnimation = which
                         checkChanges()
                         dialog.dismiss()
                         updateSettingsList()

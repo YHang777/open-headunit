@@ -15,7 +15,7 @@ object SongGuess {
     private val QUOTED = Regex("[《【「『〈«]([^《》【】「」『』〈〉«»]+)[》】」』〉»]")
     private val TAIL = Regex("\\s*[|｜♪].*")
     private val DASH = Regex("\\s+[-–—]\\s+|\\s*[–—]\\s*|(?<=[\\u4e00-\\u9fff])\\s*-\\s*(?=[\\u4e00-\\u9fff])")
-    private val NOISE = Regex("(?i)动态歌词|動態歌詞|歌词版?|歌詞版?|完整版|高音质|高音質|无损音乐|無損音樂|\\b(official|music video|lyrics?( video)?|audio|mv|hd|4k|flac)\\b")
+    private val NOISE = Regex("(?i)动态歌词|動態歌詞|歌词版?|歌詞版?|完整版|高音质|高音質|高清|官方|无损音乐|無損音樂|\\b(official|music video|lyrics?( video)?|audio|mv|hd|4k|flac)\\b")
     private val HAN = Regex("[\\u4e00-\\u9fff]+")
     private val LATIN = Regex("[A-Za-z]")
     private val KANA_OR_HANGUL = Regex("[\\u3040-\\u30ff\\uac00-\\ud7af]")
@@ -52,15 +52,26 @@ object SongGuess {
         return asked.filter { it.title.isNotBlank() }.take(MOST)
     }
 
-    /** NetEase names songs in Simplified Chinese and is asked without notes, for the singer or the upload's guess. */
-    fun netEaseQueries(title: String, artist: String, simplify: (String) -> String): List<Query> {
-        // One character at a time turns 座標 into 座标, which is written 坐标.
-        val t = if (KANA_OR_HANGUL.containsMatchIn(title)) title else simplify(title).replace("座标", "坐标")
-        val a = simplify(artist)
-        val asked = linkedSetOf(Query(plainTitle(t), plainTitle(a).split(SEVERAL).first()))
-        names(t)?.let { (first, second) -> asked += Query(first, second); asked += Query(second, first) }
-        return asked.filter { it.title.isNotBlank() }
+    /** What the song and singer may be, the likelier first, without notes. For titles already in Simplified. */
+    fun pairs(title: String, artist: String): List<Query> {
+        val asked = LinkedHashSet<Query>()
+        names(title)?.let { (first, second) -> asked += Query(first, second); asked += Query(second, first) }
+        val own = Query(plainTitle(title), plainTitle(artist).split(SEVERAL).first())
+        // A plain title is most likely right as it is; one with parts is an upload, whose artist is the channel.
+        return (if (asked.isEmpty()) listOf(own) else asked.toList() + own).filter { it.title.isNotBlank() }
     }
+
+    /** All the words of a title without its marks and remarks, to search for as they are. */
+    fun cleaned(text: String): String = text.replace(NOISE, " ").replace(Regex("[^\\p{L}\\p{N}'’.]+"), " ").trim()
+
+    /** A name in each script it is written in: "G.E.M.邓紫棋" is also just "邓紫棋". */
+    fun scripts(name: String): List<String> {
+        val han = HAN.findAll(name).joinToString("") { it.value }
+        if (han.isEmpty() || isJapaneseOrKorean(name) || !LATIN.containsMatchIn(name)) return listOf(name)
+        return listOf(han, name.replace(HAN, " ").replace(Regex("[()（）]"), " ").trim())
+    }
+
+    fun isJapaneseOrKorean(text: String) = KANA_OR_HANGUL.containsMatchIn(text)
 
     /** The two names in an upload's title, the likelier song name first. */
     private fun names(title: String): Pair<String, String>? {
@@ -76,7 +87,10 @@ object SongGuess {
             if (before.isNotEmpty() && song.isNotEmpty() && !QUOTED.containsMatchIn(before)) return song to before
         }
         val words = plain.replace(NOISE, " ").trim().split(Regex("\\s+"))
-        return if (words.size >= 2 && words.take(2).all { HAN.matches(it) }) words[0] to words[1] else null
+        if (words.size >= 2 && words.take(2).all { HAN.matches(it) }) return words[0] to words[1]
+        // "歌名 | 歌手". Last, as a bar more often starts a remark.
+        val bars = title.split('|', '｜').map { core(plainTitle(it)) }.filter { it.isNotEmpty() }
+        return if (bars.size >= 2) bars[0] to bars[1] else null
     }
 
     /** One name, without its translation: "单依纯 YiChun Shan" is asked for as "单依纯". */

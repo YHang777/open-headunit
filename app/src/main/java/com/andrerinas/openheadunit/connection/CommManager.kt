@@ -1553,7 +1553,8 @@ class CommManager(
         if (isMedia) {
             val routing = settings.mediaKeyRouting
             val loopback = isLoopbackSession
-            if (source != "auto-resume" &&
+            // Only a physical button has a second consumer; one on our own screen is ours alone.
+            if (source != "auto-resume" && !(source == SOURCE_SCREEN && !loopback) &&
                 !MediaKeyRoutingPolicy.shouldForward(routing, true, btMediaLinkForKeys(), loopback)) {
                 AppLog.i("CommManager: Not sending media key $logicalCode to Android Auto " +
                         "(routing=$routing, selfMode=$loopback, src=$source)")
@@ -2147,6 +2148,8 @@ class CommManager(
     }
 
     companion object {
+        /** A media button drawn on our own screen, as over the lyrics. */
+        const val SOURCE_SCREEN = "screen"
         /**
          * [ConnectionState.Error] message for the one handshake failure that says something
          * specific about the *peer* rather than about us: the TCP connection was accepted, the

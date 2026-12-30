@@ -5,20 +5,15 @@ import com.andrerinas.openheadunit.aap.PhoneLink
 import com.andrerinas.openheadunit.ssl.ConscryptInitializer
 import com.andrerinas.openheadunit.utils.AppLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
-import kotlin.math.abs
 
-/** Looks songs up on LRCLIB, then NetEase. They are sent the title and artist and nothing about the user. */
+/** Looks songs up on LRCLIB, NetEase and Kugou; see [LyricsSearch]. They are sent the title and artist and nothing about the user. */
 object LyricsRepository {
-    data class Candidate(val durationSeconds: Double, val synced: String)
-
-    private const val SEARCH = "https://lrclib.net/api/search?"
     private const val CACHE_SIZE = 30
     private val cache = object : LinkedHashMap<NowPlaying.Track, Lyrics?>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<NowPlaying.Track, Lyrics?>) = size > CACHE_SIZE
@@ -39,7 +34,10 @@ object LyricsRepository {
         val simplified = SimplifiedChinese.get(context)
         val saved = store(context).load(track)
         val words = saved ?: try {
-            lookUp(context, track, simplified)
+            val job = coroutineContext[Job]
+            lookUp(context, track, simplified) { job?.ensureActive() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // Skipped: nothing is known about it.
         } catch (e: Exception) {
             store(context).miss(track)
             throw e
@@ -62,7 +60,8 @@ object LyricsRepository {
         try {
             val simplified = SimplifiedChinese.get(context)
             for (track in store(context).missed().take(most)) {
-                keep(context, track, lookUp(context, track, simplified))
+                // A source that is down for good must not hold up the other songs: one more try is enough.
+                keep(context, track, try { lookUp(context, track, simplified) } catch (_: LyricsSearch.Unsure) { null })
                 done++
                 kotlinx.coroutines.delay(FILL_GAP_MS)
             }
@@ -78,81 +77,17 @@ object LyricsRepository {
 
     private const val FILL_GAP_MS = 1000L
 
-    private fun lookUp(context: Context, track: NowPlaying.Track, simplified: SimplifiedChinese): String? = eitherSource(
-        { firstMatch(track, simplified::convert) { title, artist ->
-            search(context, track.durationSeconds, "track_name" to title, "artist_name" to artist)
-        } },
-        { SongGuess.netEaseQueries(track.title, track.artist, simplified::convert).firstNotNullOfOrNull { (title, artist) ->
-            searchNetEase(context, title, artist.orEmpty(), track.durationSeconds)
-        } }
-    )
+    private fun lookUp(context: Context, track: NowPlaying.Track, simplified: SimplifiedChinese, stillWanted: () -> Unit = {}): String? =
+        LyricsSearch(simplified::convert, { android.util.Base64.decode(it, android.util.Base64.DEFAULT) }) { url -> stillWanted(); page(context, url) }.find(track)
 
-    /** The second source also stands in for a first one that fails, such as LRCLIB when asked too often. */
-    fun eitherSource(first: () -> String?, second: () -> String?): String? {
-        var failure: Exception? = null
-        try {
-            first()?.let { return it }
-        } catch (e: Exception) {
-            failure = e
-        }
-        try {
-            second()?.let { return it }
-        } catch (e: Exception) {
-            AppLog.w("Lyrics: second source: ${e.javaClass.simpleName}: ${e.message}")
-        }
-        failure?.let { throw it }
-        return null
-    }
-
-    fun firstMatch(track: NowPlaying.Track, simplify: (String) -> String, search: (String, String) -> List<Candidate>): String? {
-        for (query in SongGuess.queries(track.title, track.artist, simplify)) {
-            // Without the artist, only a near-exact length counts.
-            if (query.artist == null && track.durationSeconds <= 0) continue
-            val within = if (query.artist == null) STRICT_SECONDS else MATCH_SECONDS
-            pick(search(query.title, query.artist.orEmpty()), track.durationSeconds, within)?.let { return it.synced }
-        }
-        return null
-    }
-
-    const val MATCH_SECONDS = 8.0
-    const val STRICT_SECONDS = 2.0
-
-    /** A different length is a different recording, whose line times would be wrong. */
-    fun pick(candidates: List<Candidate>, durationSeconds: Int, within: Double): Candidate? {
-        if (durationSeconds <= 0) return candidates.firstOrNull()
-        return candidates.minByOrNull { abs(it.durationSeconds - durationSeconds) }
-            ?.takeIf { abs(it.durationSeconds - durationSeconds) <= within }
-    }
-
-    private fun search(context: Context, durationSeconds: Int, vararg query: Pair<String, String>): List<Candidate> {
+    /** Through the phone's internet when it is linked, else through this unit's own. */
+    private fun page(context: Context, url: String): String? {
         if (PhoneLink.connected.value) try {
-            val asked = query.toMap()
-            return listOfNotNull(PhoneLink.findLyrics(asked["track_name"].orEmpty(), asked["artist_name"].orEmpty(), durationSeconds)
-                ?.let { Candidate(it.durationSeconds, it.synced) })
+            return PhoneLink.fetch(url)
         } catch (e: java.io.IOException) {
             AppLog.d("Lyrics: through the phone: ${e.message}")
         }
-        val url = SEARCH + query.filter { it.second.isNotEmpty() }
-            .joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" }
-        val found = JSONArray(get(context, url) ?: return emptyList())
-        return (0 until found.length()).mapNotNull { i ->
-            val item = found.getJSONObject(i)
-            if (item.isNull("syncedLyrics")) null
-            else Candidate(item.optDouble("duration", 0.0), item.getString("syncedLyrics"))
-        }.filter { it.synced.isNotBlank() }
-    }
-
-    private fun searchNetEase(context: Context, title: String, artist: String, durationSeconds: Int): String? {
-        if (PhoneLink.connected.value) try {
-            // An older phone app answers from LRCLIB, so the length is checked here too.
-            return PhoneLink.findLyrics(title, artist, durationSeconds, "netease")
-                ?.takeIf { durationSeconds <= 0 || abs(it.durationSeconds - durationSeconds) <= MATCH_SECONDS }?.synced
-        } catch (e: java.io.IOException) {
-            AppLog.d("Lyrics: through the phone: ${e.message}")
-        }
-        val answer = JSONObject(get(context, NetEase.searchUrl(title, artist)) ?: return null)
-        return NetEase.matches(answer, title, artist, durationSeconds).take(NetEase.MOST_SONGS)
-            .firstNotNullOfOrNull { song -> get(context, NetEase.lyricsUrl(song))?.let { NetEase.words(JSONObject(it)) } }
+        return get(context, url)
     }
 
     /** Null when the site refuses this one question: no lyrics, and no reason to hold up other songs. */

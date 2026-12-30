@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Talks to the Headunit Link app on the phone, over the network Android Auto already uses. The phone
- * tells its battery level and looks lyrics up with its own internet, so this unit needs none.
+ * tells its battery level and fetches lyrics with its own internet, so this unit needs none.
  * One JSON object per line. Without that app the port is closed and nothing else changes.
  */
 object PhoneLink {
@@ -37,7 +37,6 @@ object PhoneLink {
     private const val ANSWER_SECONDS = 25L
 
     data class Route(val phone: InetAddress, val local: InetAddress?)
-    class Found(val durationSeconds: Double, val synced: String)
 
     private val _connected = MutableStateFlow(false)
     val connected = _connected.asStateFlow()
@@ -86,6 +85,8 @@ object PhoneLink {
             } catch (e: JSONException) {
                 AppLog.w("Phone link: unexpected data")
             } finally {
+                // Questions this link can no longer answer go another way at once.
+                waiting.values.forEach { it.offer(JSONObject().put("error", "link lost")) }
                 if (socket === link) {
                     AppLog.i("Phone link: closed")
                     socket = null
@@ -112,21 +113,22 @@ object PhoneLink {
         if (message.has("id")) waiting[message.getInt("id")]?.offer(message)
     }
 
-    /** The closest recording the phone finds, or null for none. Blocks; throws without an answer. */
-    fun findLyrics(title: String, artist: String, durationSeconds: Int, source: String? = null): Found? {
+    /** A page of a lyrics site through the phone, or null if the site refuses it. Blocks; throws without an answer. */
+    fun fetch(url: String): String? {
         val link = socket ?: throw IOException("no phone link")
         val id = ids.incrementAndGet()
         val answer = ArrayBlockingQueue<JSONObject>(1)
         waiting[id] = answer
         try {
-            val request = JSONObject().put("id", id).put("title", title).put("artist", artist).put("seconds", durationSeconds)
-                .put("source", source) // Left out when null.
+            val request = JSONObject().put("id", id).put("url", url)
+            if (socket !== link) throw IOException("phone link lost")
             synchronized(this) {
                 link.getOutputStream().apply { write((request.toString() + "\n").toByteArray(Charsets.UTF_8)); flush() }
             }
             val reply = answer.poll(ANSWER_SECONDS, TimeUnit.SECONDS) ?: throw IOException("the phone did not answer")
             if (reply.has("error")) throw IOException("phone: ${reply.optString("error")}")
-            return if (reply.has("synced")) Found(reply.optDouble("duration", 0.0), reply.getString("synced")) else null
+            if (!reply.has("status")) throw IOException("the phone app is older than 1.5")
+            return if (reply.getInt("status") == 200) reply.optString("body") else null
         } catch (e: InterruptedException) {
             throw IOException("interrupted")
         } finally {

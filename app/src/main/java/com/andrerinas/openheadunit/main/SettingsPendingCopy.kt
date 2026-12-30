@@ -131,6 +131,7 @@ class SettingsPendingCopy {
     var phoneBatteryPosition: Int? = null
     var lyricsView: Boolean? = null
     var lyricsSize: Int? = null
+    var lyricsAnimation: Int? = null
     var hidePhoneSignal: Boolean? = null
     var hideClock: Boolean? = null
     var hideExitButton: Boolean? = null
@@ -249,6 +250,7 @@ class SettingsPendingCopy {
         phoneBatteryPosition = settings.phoneBatteryPosition
         lyricsView = settings.lyricsView
         lyricsSize = settings.lyricsSize
+        lyricsAnimation = settings.lyricsAnimation
         hidePhoneSignal = settings.hidePhoneSignal
         hideClock = settings.hideClock
         hideExitButton = settings.hideExitButton
@@ -381,6 +383,7 @@ class SettingsPendingCopy {
         phoneBatteryPosition != settings.phoneBatteryPosition ||
         lyricsView != settings.lyricsView ||
         lyricsSize != settings.lyricsSize ||
+        lyricsAnimation != settings.lyricsAnimation ||
         hidePhoneSignal != settings.hidePhoneSignal ||
         hideClock != settings.hideClock ||
         hideExitButton != settings.hideExitButton

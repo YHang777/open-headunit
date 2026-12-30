@@ -34,6 +34,7 @@ class CommManagerKeyRouteTest {
     private class Rig(
         bindings: Map<Int, InputAction>,
         volumeToPhone: Boolean = false,
+        routing: MediaKeyRoutingPolicy.Mode = MediaKeyRoutingPolicy.Mode.ALWAYS,
         learning: Boolean = false,
         state: CommManager.ConnectionState = CommManager.ConnectionState.TransportStarted,
         box: FakeBox? = null,
@@ -46,7 +47,7 @@ class CommManagerKeyRouteTest {
             val settings = mock(Settings::class.java)
             `when`(settings.keyBindings).thenReturn(bindings)
             `when`(settings.volumeKeysToPhone).thenReturn(volumeToPhone)
-            `when`(settings.mediaKeyRouting).thenReturn(MediaKeyRoutingPolicy.Mode.ALWAYS)
+            `when`(settings.mediaKeyRouting).thenReturn(routing)
             set("settings", settings)
             set("_connectionState", MutableStateFlow(state))
             set("_transport", transport)
@@ -66,6 +67,19 @@ class CommManagerKeyRouteTest {
             val r = Rig(emptyMap())
             r.comm.sendKey(volumeUp, true, null, src)
             verify(r.transport, never()).send(anyInt(), anyBoolean())
+        }
+    }
+
+    @Test fun mediaButtonsOnScreenGoOutEvenWhenThePhysicalOnesAreLeftToBluetooth() {
+        for (key in listOf(KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_NEXT)) {
+            val r = Rig(emptyMap(), routing = MediaKeyRoutingPolicy.Mode.NEVER)
+            r.comm.sendLogicalKey(key, true, source = CommManager.SOURCE_SCREEN)
+            r.comm.sendLogicalKey(key, false, source = CommManager.SOURCE_SCREEN)
+            verify(r.transport).send(key, true)
+            verify(r.transport).send(key, false)
+            val physical = Rig(emptyMap(), routing = MediaKeyRoutingPolicy.Mode.NEVER)
+            physical.comm.sendLogicalKey(key, true, source = "carkey")
+            verify(physical.transport, never()).send(anyInt(), anyBoolean())
         }
     }
 

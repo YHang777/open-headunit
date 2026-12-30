@@ -1467,10 +1467,15 @@ class Settings(private val context: Context) {
         get() = prefs.getString("head-unit-model", "Desktop Head Unit")!!
         set(value) { prefs.edit().putString("head-unit-model", value).apply() }
 
-    /** Timed lyrics over Android Auto. Off by default: each song's title and artist go to LRCLIB or NetEase. */
+    /** Timed lyrics over Android Auto. Off by default: each song's title and artist go to LRCLIB, NetEase or Kugou. */
     var lyricsView: Boolean
         get() = prefs.getBoolean("lyrics-view", false)
         set(value) { prefs.edit().putBoolean("lyrics-view", value).apply() }
+
+    /** See LyricsAnimation. */
+    var lyricsAnimation: Int
+        get() = com.andrerinas.openheadunit.lyrics.LyricsAnimation.of(prefs.getInt("lyrics-animation", 0)).ordinal
+        set(value) { prefs.edit().putInt("lyrics-animation", value).apply() }
 
     /** See LyricsSize. */
     var lyricsSize: Int

@@ -15,7 +15,7 @@ class LyricsStore(private val dir: File, private val maxSongs: Int = 3000, priva
         val (saved, words) = read(file) ?: return null
         // Another recording of the same song has other line times.
         if (saved.durationSeconds > 0 && track.durationSeconds > 0 &&
-            abs(saved.durationSeconds - track.durationSeconds) > LyricsRepository.MATCH_SECONDS) return null
+            abs(saved.durationSeconds - track.durationSeconds) > LyricsSearch.MATCH_SECONDS) return null
         file.setLastModified(System.currentTimeMillis())
         return words
     }

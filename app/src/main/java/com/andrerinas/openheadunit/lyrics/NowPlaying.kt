@@ -12,13 +12,25 @@ class NowPlaying {
     val track = _track.asStateFlow()
     private var baseMs = 0L
     private var baseAt = 0L
-    private var playing = false
+    private var skippedAt: Long? = null
+    private val _playing = MutableStateFlow(false)
+    val isPlaying = _playing.asStateFlow()
+    private var playing by _playing::value
 
     @Synchronized fun metadata(meta: MediaPlayback.MediaMetaData, nowMs: Long) {
-        val next = Track(meta.song.trim(), meta.artist.trim(), meta.durationSeconds).takeIf { it.title.isNotEmpty() }
-        if (next == _track.value) return
+        val before = _track.value
+        val told = Track(meta.song.trim(), meta.artist.trim(), meta.durationSeconds).takeIf { it.title.isNotEmpty() }
+        // The same song told again without its length or singer is no other song.
+        val next = if (told != null && told.title == before?.title && (told.artist == before.artist || told.artist.isEmpty()))
+            Track(told.title, before.artist, if (told.durationSeconds > 0) told.durationSeconds else before.durationSeconds) else told
+        if (next == before) return
         // Late duration or album details for the same song must not restart its position.
-        if (next?.title != _track.value?.title || next?.artist != _track.value?.artist) { baseMs = 0; baseAt = nowMs }
+        // Nor must the first song after a reconnect, whose position may have come before its name.
+        if (before != null && (next?.title != before.title || next.artist != before.artist)) {
+            baseMs = 0
+            baseAt = nowMs
+            skippedAt = nowMs
+        }
         _track.value = next
     }
 
@@ -26,7 +38,9 @@ class NowPlaying {
     @Synchronized fun playback(status: MediaPlayback.MediaPlaybackStatus, nowMs: Long) {
         var position = positionMs(nowMs)
         if (status.hasState()) playing = status.state == MediaPlayback.MediaPlaybackStatus.State.PLAYING
-        if (status.hasPlaybackSeconds()) {
+        // Right after a skip, a report can still be about the song before: far into one that just began.
+        val late = skippedAt?.let { nowMs - it < SKIP_MS && status.playbackSeconds * 1000L > nowMs - it + SKIP_MS } == true
+        if (status.hasPlaybackSeconds() && !late) {
             val reported = status.playbackSeconds.toLong() * 1000
             // Outside that second by more than jitter means a seek or a pause to load. Where inside
             // the second it really is stays unknown, so the middle errs least.
@@ -39,10 +53,11 @@ class NowPlaying {
 
     @Synchronized fun positionMs(nowMs: Long): Long = if (playing) baseMs + (nowMs - baseAt).coerceAtLeast(0) else baseMs
 
-    @Synchronized fun clear() { _track.value = null; baseMs = 0; playing = false }
+    @Synchronized fun clear() { _track.value = null; baseMs = 0; playing = false; skippedAt = null }
 
     companion object {
         private const val JITTER_MS = 250L
+        private const val SKIP_MS = 2_000L
         val current = NowPlaying()
     }
 }
