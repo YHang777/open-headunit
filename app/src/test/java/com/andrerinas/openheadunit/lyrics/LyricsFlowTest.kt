@@ -355,6 +355,14 @@ class LyricsFlowTest {
         pass(1000); assertFalse(told.last())
     }
 
+    @Test fun `the music buffer holds the words back only while this unit plays the sound`() {
+        settings.musicBufferMs = 2000
+        settings.enableAudioSink = true; song("A"); play(0, 9)
+        assertEquals("A1", line())
+        settings.enableAudioSink = false; song("B"); play(0, 9)
+        assertEquals("B2", line())
+    }
+
     @Test fun `a song's picture comes with it and goes with it`() {
         fun told(title: String, art: String) = now.metadata(MediaPlayback.MediaMetaData.newBuilder().setSong(title).setArtist("x")
             .setAlbumArt(com.google.protobuf.ByteString.copyFromUtf8(art)).build(), SystemClock.elapsedRealtime())

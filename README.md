@@ -56,8 +56,6 @@ artist. Some songs have none. *Timing may be off* means that only a recording of
   On old MediaTek chips such as MT8163 and AC8227L, *Automatic* starts at 720p with 60 fps; *Full picture* keeps 1080p.
 - The first time, it asks whether you see the Android Auto screen. If the picture is black, tap *Switch renderer*.
 - A resolution above that of the screen only costs power.
-- In the performance overlay, **Picture delay** shows where the picture is held up: *arriving* late from the phone, in the
-  *video chip*, or, with long *Wi-Fi silent* or *reply* times, on the Wi-Fi.
 - Turn **Lyrics** off for a moment to see whether they are the cause.
 - Check that the phone has Headunit Link 1.6 or newer.
 - The lightest animations are Off, 3D album and 3D crawl. Karaoke and Record keep moving and cost a little more.

@@ -115,7 +115,7 @@ class PerformanceOverlayPolicyTest {
     @Test
     fun `an unreadable value prints dashes`() {
         assertEquals(
-            "FPS: --\nCPU: app -- / sys --\nTemp: --\nFrame: --\nBatt: --\nMem: --\nRSSI: --\nLink: --\nLate now: arriving -- / video chip --\n   Wi-Fi silent -- / reply --",
+            "FPS: --\nCPU: app -- / sys --\nTemp: --\nFrame: --\nBatt: --\nMem: --\nRSSI: --\nLink: --\nLate: Wi-Fi -- / video chip --",
             PerformanceOverlayPolicy.format(all, null, null, null, null, null, null)
         )
     }

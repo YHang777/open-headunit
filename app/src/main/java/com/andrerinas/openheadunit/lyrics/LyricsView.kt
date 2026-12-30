@@ -138,6 +138,9 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         layoutParts()
     }
 
+    /** With the sound left to the phone, nothing is held back here. */
+    private fun reserveMs() = if (settings.enableAudioSink) settings.musicBufferMs.toLong() else 0L
+
     private fun shiftTiming(byMs: Int) {
         settings.lyricsTimingMs += byMs
         hint(LyricsTiming.label(settings.lyricsTimingMs))
@@ -315,7 +318,7 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
             while (true) {
                 // The phone's position runs ahead of the speakers by what waits to be played.
                 val nowMs = SystemClock.elapsedRealtime()
-                val position = nowPlaying.positionMs(nowMs) - musicDelay.update(settings.musicBufferMs.toLong(), musicWaitingMs(), nowMs) +
+                val position = nowPlaying.positionMs(nowMs) - musicDelay.update(reserveMs(), musicWaitingMs(), nowMs) +
                     LyricsTiming.LEAD_MS + settings.lyricsTimingMs
                 var index = found.indexAt(position)
                 // A small correction must not take back a line that has just come, unless a button asked for it.

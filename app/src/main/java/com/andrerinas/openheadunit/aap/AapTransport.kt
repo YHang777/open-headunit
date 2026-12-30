@@ -326,10 +326,6 @@ class AapTransport(
         handler.postDelayed(keepaliveRunnable, KEEPALIVE_INTERVAL_MS)
     }
 
-    internal fun notePingReply(sentNs: Long) {
-        videoDecoder.lateness.replied(SystemClock.elapsedRealtime() - sentNs / 1_000_000L)
-    }
-
     private fun controlPing(): AapMessage {
         val request = Control.PingRequest.newBuilder()
             // GAL uses nanoseconds; elapsedRealtime also works on API 16.
@@ -487,7 +483,6 @@ class AapTransport(
     internal fun noteMessageReceived(channel: Int, bytes: Int) {
         val now = SystemClock.elapsedRealtime()
         lastMessageReceivedMs = now
-        videoDecoder.lateness.heard(now)
         linkGapMonitor.onMessage(now)?.let { AppLog.i("AapTransport: %s", it) }
         inboundRateMonitor.onMessage(channel, bytes, now)?.let {
             AppLog.i("AapTransport: %s", it)

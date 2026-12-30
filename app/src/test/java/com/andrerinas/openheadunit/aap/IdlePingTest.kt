@@ -23,7 +23,6 @@ import java.util.concurrent.CountDownLatch
 /** Real transport admission, scheduling and protobuf framing; no wall-clock waits or worker threads. */
 class IdlePingTest {
     private class Fixture {
-        val lateness = com.andrerinas.openheadunit.decoder.video.VideoLateness()
         val transport = mock(AapTransport::class.java, CALLS_REAL_METHODS)
         val writer = mock(AapTlsWriter::class.java)
         val handler = mock(Handler::class.java)
@@ -60,9 +59,6 @@ class IdlePingTest {
             set("micRecorder", mock(MicRecorder::class.java))
             set("aapAudio", mock(AapAudio::class.java))
             set("aapVideo", mock(AapVideo::class.java))
-            set("videoDecoder", mock(com.andrerinas.openheadunit.decoder.video.VideoDecoder::class.java).also {
-                org.mockito.Mockito.`when`(it.lateness).thenReturn(lateness)
-            })
             set("ssl", mock(AapSsl::class.java))
             `when`(settings.debugVideoFaultInjection).thenReturn(VideoFaultInjector.Mode.OFF)
             `when`(writer.isReady).thenReturn(true)
@@ -316,7 +312,6 @@ class IdlePingTest {
             Control.ControlMsgType.MESSAGE_PING_RESPONSE_VALUE, pong)))
         assertTrue(f.frames.isEmpty())
         assertEquals(10_000L, f.transport.lastMessageReceivedMs)
-        assertEquals(9_877L, f.lateness.take().now.replyMs)
         for (payload in listOf(byteArrayOf(8, -128), byteArrayOf())) {
             try {
                 control.execute(AapMessage(Channel.ID_CTR, 0x0b,

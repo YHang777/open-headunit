@@ -108,13 +108,6 @@ object DecoderConfigLadder {
         lowercaseName.contains(".mtk.") || lowercaseName.contains("mediatek")
 
     /**
-     * Whether smooth mode asks for low latency by itself. An MT8163 at 3 frames a second was seen to give each frame out
-     * after 417 ms, about when the next one came: it holds them back. Only for the old units, whose spelling this is.
-     */
-    fun holdsFramesBack(codecName: String, sdkInt: Int): Boolean =
-        sdkInt < LOW_LATENCY_API && isMediaTek(codecName.lowercase())
-
-    /**
      * The two scheduler hints, or empty below the API that has them or without a rate to name.
      *
      * These are not vendor keys and they cannot fail a configure. ACodec's `setPriority` and
