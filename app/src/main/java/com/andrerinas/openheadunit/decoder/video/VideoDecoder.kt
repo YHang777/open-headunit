@@ -390,6 +390,8 @@ class VideoDecoder(
     @Volatile var slowWindows = 0
         private set
 
+    val lateness = VideoLateness()
+
     /** Called once in a session, from the output thread, when [slowWindows] says the codec is too slow. */
     @Volatile var onTooSlow: (() -> Unit)? = null
     private var restartsSinceLastFrame = 0
@@ -1037,6 +1039,7 @@ class VideoDecoder(
         framesSkippedAtRender = 0L
         codecFallbackUsed = false
         slowWindows = 0
+        lateness.reset()
         restartsSinceLastFrame = 0
     }
 
@@ -1227,6 +1230,7 @@ class VideoDecoder(
      */
     fun decode(buffer: ByteArray, offset: Int, size: Int, forceSoftware: Boolean, announcedCodec: CodecType,
                sourceTimeUs: Long? = null, receiverArrivalNs: Long = System.nanoTime()) {
+        if (sourceTimeUs != null) lateness.arrived(sourceTimeUs, receiverArrivalNs / 1000)
         nativeWorkLock.withLock {
             // Live input must not overtake the retained restart picture when retirement finishes.
             replayRecoveryInput()
@@ -2706,9 +2710,9 @@ class VideoDecoder(
                     // difference is what the component held it for. Sampled on the first dequeue of
                     // the pass because the catch-up drain below reuses bufferInfo.
                     publishOutput(self) {
-                        decodeLatency.onFrameDecoded(
-                            (System.nanoTime() - startTime) / 1000 - bufferInfo.presentationTimeUs
-                        )
+                        val heldUs = (System.nanoTime() - startTime) / 1000 - bufferInfo.presentationTimeUs
+                        decodeLatency.onFrameDecoded(heldUs)
+                        lateness.decoded(heldUs)
                     } ?: break
                     // Without explicit timing, catch up to the newest ready frame instead of
                     // replaying backlog. A silent link can deliver what it owed in one

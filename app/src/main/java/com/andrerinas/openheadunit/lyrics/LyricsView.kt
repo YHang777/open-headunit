@@ -76,6 +76,9 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
     private var singMs = 0L
     private var sungMs = 0L
     /** Looks a song up; only tests ask anything else. */
+    /** How much music has arrived but not been played. */
+    var musicWaitingMs: () -> Long = { 0L }
+    private val musicDelay = MusicDelay()
     internal var find: suspend (NowPlaying.Track) -> Lyrics? = { LyricsRepository.find(context, it) }
     private var open = true
     private var hiddenByHost = false
@@ -286,8 +289,9 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
             full.stage.words.setLines(listOf(NOTE) + found.lines.map { it.text.ifEmpty { NOTE } })
             var last = Int.MIN_VALUE
             while (true) {
-                // The phone's position runs ahead of the speakers by what the music buffer holds.
-                val position = nowPlaying.positionMs(SystemClock.elapsedRealtime()) - settings.musicBufferMs
+                // The phone's position runs ahead of the speakers by what waits to be played.
+                val nowMs = SystemClock.elapsedRealtime()
+                val position = nowPlaying.positionMs(nowMs) - musicDelay.update(settings.musicBufferMs.toLong(), musicWaitingMs(), nowMs)
                 val index = found.indexAt(position)
                 val from = found.lines.getOrNull(index)?.atMs ?: 0L
                 sungMs = position - from

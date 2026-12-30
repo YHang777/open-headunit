@@ -36,10 +36,10 @@ internal class AapMessageHandlerType(
                 onAaMediaMetadata?.invoke(meta, presentationSession)
             }
         },
-        { status ->
+        { status, arrivedMs ->
             if (presentationSession.isActive) {
                 nightOverlayState?.playback(presentationSession, status)
-                com.andrerinas.openheadunit.lyrics.NowPlaying.current.playback(status, android.os.SystemClock.elapsedRealtime())
+                com.andrerinas.openheadunit.lyrics.NowPlaying.current.playback(status, arrivedMs)
                 onAaPlaybackStatus?.invoke(status, presentationSession)
             }
         },

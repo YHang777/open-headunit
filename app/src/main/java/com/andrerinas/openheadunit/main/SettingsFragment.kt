@@ -3260,7 +3260,8 @@ class SettingsFragment : Fragment() {
             PerformanceOverlayField.BATTERY to getString(R.string.overlay_field_battery),
             PerformanceOverlayField.MEMORY to getString(R.string.overlay_field_memory),
             PerformanceOverlayField.WIFI to getString(R.string.overlay_field_wifi_signal),
-            PerformanceOverlayField.BITRATE to getString(R.string.overlay_field_bitrate)
+            PerformanceOverlayField.BITRATE to getString(R.string.overlay_field_bitrate),
+            PerformanceOverlayField.LATE to getString(R.string.overlay_field_late)
         )
         items.add(SettingItem.SettingEntry(
             stableId = "performanceOverlay",

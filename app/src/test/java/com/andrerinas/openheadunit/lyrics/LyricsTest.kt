@@ -133,6 +133,37 @@ class LyricsTest {
     private fun status(state: MediaPlayback.MediaPlaybackStatus.State, seconds: Int) =
         MediaPlayback.MediaPlaybackStatus.newBuilder().setState(state).setPlaybackSeconds(seconds).build()
 
+    @Test fun `reports held up by the link do not move the song`() {
+        val playing = MediaPlayback.MediaPlaybackStatus.State.PLAYING
+        val random = java.util.Random(3)
+        val now = NowPlaying()
+        now.metadata(song("x"), 0)
+        // The song is at 0.3 s when the first report goes out; every so often the link holds all back for a while.
+        var freeAt = 0L
+        var last = 0L
+        for (second in 0 until 600) {
+            val sent = second * 1000L
+            if (random.nextInt(12) == 0) freeAt = sent + 500 + random.nextInt(2500)
+            val arrived = maxOf(sent + random.nextInt(60), freeAt)
+            now.playback(status(playing, second), arrived)
+            val position = now.positionMs(arrived)
+            if (second > 0) assertTrue("went back at $second s", position >= last)
+            assertEquals("at $second s", arrived + 300.0, position.toDouble(), 710.0)
+            last = position
+        }
+    }
+
+    @Test fun `the delay of the speakers follows what waits to be played`() {
+        val delay = MusicDelay()
+        assertEquals(1000, delay.update(1000, 0, 5_000))
+        assertEquals(1000, delay.update(1000, 980, 6_000))
+        assertEquals(1000, delay.update(1000, 100, 7_000)) // The link is silent, the sound goes on.
+        assertEquals(1900, delay.update(1000, 1900, 8_000)) // A dropout, then all at once.
+        assertEquals(1900, delay.update(1000, 1500, 12_000))
+        assertEquals(1500, delay.update(1000, 1200, 14_500))
+        assertEquals(1000, delay.update(1000, 0, 60_000))
+    }
+
     @Test fun `position runs between reports, holds on pause and follows a seek`() {
         val playing = MediaPlayback.MediaPlaybackStatus.State.PLAYING
         val paused = MediaPlayback.MediaPlaybackStatus.State.PAUSED
@@ -151,12 +182,16 @@ class LyricsTest {
         assertEquals(90_500, now.positionMs(9000))
         now.playback(status(playing, 20), 9100)
         assertEquals(20_500, now.positionMs(9100))
-        now.playback(status(playing, 20), 10_100) // Loading after the seek held the song back.
-        assertEquals(20_500, now.positionMs(10_100))
-        now.metadata(song("y"), 10_500)
-        assertEquals(0, now.positionMs(10_500))
+        now.playback(status(playing, 20), 11_000) // Loading after the seek held the song back.
+        assertEquals("one report alone may just be late", 22_400, now.positionMs(11_000))
+        now.playback(status(playing, 21), 12_000)
+        assertEquals(23_400, now.positionMs(12_000))
+        now.playback(status(playing, 22), 13_000)
+        assertEquals(22_500, now.positionMs(13_000))
+        now.metadata(song("y"), 13_500)
+        assertEquals(0, now.positionMs(13_500))
         assertTrue(now.isPlaying.value)
-        now.playback(status(paused, 0), 10_600)
+        now.playback(status(paused, 0), 13_600)
         assertFalse(now.isPlaying.value)
         now.clear()
         assertNull(now.track.value)

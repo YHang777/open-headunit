@@ -6,8 +6,9 @@ import com.andrerinas.openheadunit.utils.protoUint32ToLong
 
 internal class AapMediaPlayback(
     private val onAaMediaMetadata: ((MediaPlayback.MediaMetaData) -> Unit)?,
-    private val onAaPlaybackStatus: ((MediaPlayback.MediaPlaybackStatus) -> Unit)?,
+    private val onAaPlaybackStatus: ((status: MediaPlayback.MediaPlaybackStatus, arrivedMs: Long) -> Unit)?,
     private val presentation: PresentationQueue,
+    private val clock: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) {
     private var latestStatus = MediaPlayback.MediaPlaybackStatus.getDefaultInstance()
 
@@ -37,7 +38,9 @@ internal class AapMediaPlayback(
             latestStatus = latestStatus.toBuilder().mergeFrom(status)
                 .setUnknownFields(com.google.protobuf.UnknownFieldSet.getDefaultInstance()).build()
             val snapshot = latestStatus
-            presentation.submit(PresentationQueue.Slot.PLAYBACK) { onAaPlaybackStatus?.invoke(snapshot) }
+            // Taken here, as a busy screen can hold the update up.
+            val arrivedMs = clock()
+            presentation.submit(PresentationQueue.Slot.PLAYBACK) { onAaPlaybackStatus?.invoke(snapshot, arrivedMs) }
             AppLog.d(
                 "AapMediaPlayback: status mediaSource='${status.mediaSource}', " +
                     "playbackSeconds(u32)=${status.playbackSeconds.protoUint32ToLong()}, state=${status.state}"

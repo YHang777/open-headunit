@@ -55,7 +55,7 @@ class AapPresentationTest {
     @Test fun positionOnlyPacketDoesNotErasePendingPlayingState() {
         val scheduler = PresentationScheduler()
         val received = mutableListOf<MediaPlayback.MediaPlaybackStatus>()
-        val playback = AapMediaPlayback(null, { received.add(it) }, scheduler.queue())
+        val playback = AapMediaPlayback(null, { status, _ -> received.add(status) }, scheduler.queue()) { 0L }
         playback.process(AapMessage(Channel.ID_MPB, 32769, MediaPlayback.MediaPlaybackStatus.newBuilder()
             .setState(MediaPlayback.MediaPlaybackStatus.State.PLAYING).setPlaybackSeconds(3).build()))
         playback.process(AapMessage(Channel.ID_MPB, 32769, MediaPlayback.MediaPlaybackStatus.newBuilder()
@@ -71,7 +71,7 @@ class AapPresentationTest {
         val scheduler = PresentationScheduler()
         val statuses = mutableListOf<MediaPlayback.MediaPlaybackStatus>()
         val metadata = mutableListOf<MediaPlayback.MediaMetaData>()
-        val playback = AapMediaPlayback({ metadata.add(it) }, { statuses.add(it) }, scheduler.queue())
+        val playback = AapMediaPlayback({ metadata.add(it) }, { status, _ -> statuses.add(status) }, scheduler.queue()) { 0L }
         val unknown = UnknownFieldSet.newBuilder().addField(100,
             UnknownFieldSet.Field.newBuilder().addVarint(42).build()).build()
         repeat(100) {

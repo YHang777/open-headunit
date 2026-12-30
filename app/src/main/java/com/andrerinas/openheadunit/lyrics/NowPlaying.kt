@@ -4,6 +4,7 @@ import com.andrerinas.openheadunit.aap.protocol.proto.MediaPlayback
 import com.google.protobuf.ByteString
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.abs
 
 /** The song the phone reports and where it is, for the lyrics panel. */
 class NowPlaying {
@@ -37,34 +38,58 @@ class NowPlaying {
             baseMs = 0
             baseAt = nowMs
             skippedAt = nowMs
+            doubt = null
         }
         _track.value = next
     }
 
-    /** The phone reports whole seconds, so a running estimate inside that second is kept. */
+    /**
+     * [nowMs] is when the report came in. The phone tells whole seconds, so a running estimate inside that second is
+     * kept. A report can come late over a weak link but never early: one that is ahead of the estimate is right, while
+     * one behind it moves the song back only when those of the next two seconds say the same.
+     */
     @Synchronized fun playback(status: MediaPlayback.MediaPlaybackStatus, nowMs: Long) {
+        val was = playing
         var position = positionMs(nowMs)
         if (status.hasState()) playing = status.state == MediaPlayback.MediaPlaybackStatus.State.PLAYING
         // Right after a skip, a report can still be about the song before: far into one that just began.
         val late = skippedAt?.let { nowMs - it < SKIP_MS && status.playbackSeconds * 1000L > nowMs - it + SKIP_MS } == true
         if (status.hasPlaybackSeconds() && !late) {
             val reported = status.playbackSeconds.toLong() * 1000
-            // Outside that second by more than jitter means a seek or a pause to load. Where inside
-            // the second it really is stays unknown, so the middle errs least.
-            position = if (position < reported - JITTER_MS || position > reported + 999 + JITTER_MS) reported + 500
-                else position.coerceIn(reported, reported + 999)
+            val behind = position - (reported + 999)
+            // Where inside the second it really is stays unknown, so the middle errs least.
+            val told = if (behind in 0..JITTER_MS) reported + 999 else reported + 500
+            when {
+                position < reported -> position = if (reported - position <= 1000) reported else reported + 500
+                behind <= 0 -> doubt = null
+                !was || !playing || behind > SEEK_MS -> { position = told; doubt = null }
+                else -> {
+                    val offset = reported - nowMs
+                    val first = doubt
+                    if (first == null || abs(offset - first.offset) > SAME_MS) doubt = Doubt(offset, nowMs)
+                    else if (nowMs - first.at >= CONFIRM_MS) { position = told; doubt = null }
+                }
+            }
         }
         baseMs = position
         baseAt = nowMs
     }
 
+    private class Doubt(val offset: Long, val at: Long)
+    /** A report that would move the song back, waiting for others to say the same. */
+    private var doubt: Doubt? = null
+
     @Synchronized fun positionMs(nowMs: Long): Long = if (playing) baseMs + (nowMs - baseAt).coerceAtLeast(0) else baseMs
 
-    @Synchronized fun clear() { _track.value = null; _art.value = null; baseMs = 0; playing = false; skippedAt = null }
+    @Synchronized fun clear() { _track.value = null; _art.value = null; baseMs = 0; playing = false; skippedAt = null; doubt = null }
 
     companion object {
         private const val JITTER_MS = 250L
         private const val SKIP_MS = 2_000L
+        /** Further back than any report is late: a seek, or the song from its start. */
+        private const val SEEK_MS = 4_000L
+        private const val CONFIRM_MS = 1_800L
+        private const val SAME_MS = 400L
         val current = NowPlaying()
     }
 }

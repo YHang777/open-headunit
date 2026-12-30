@@ -115,7 +115,7 @@ class PerformanceOverlayPolicyTest {
     @Test
     fun `an unreadable value prints dashes`() {
         assertEquals(
-            "FPS: --\nCPU: app -- / sys --\nTemp: --\nFrame: --\nBatt: --\nMem: --\nRSSI: --\nLink: --",
+            "FPS: --\nCPU: app -- / sys --\nTemp: --\nFrame: --\nBatt: --\nMem: --\nRSSI: --\nLink: --\nLate: Wi-Fi -- / video chip --",
             PerformanceOverlayPolicy.format(all, null, null, null, null, null, null)
         )
     }
@@ -132,7 +132,7 @@ class PerformanceOverlayPolicyTest {
 
     @Test
     fun `the field set round-trips through its stored int`() {
-        for (bits in 0..255) {
+        for (bits in 0..511) {
             val fields = PerformanceOverlayPolicy.fromBits(bits)
             assertEquals(bits, PerformanceOverlayPolicy.toBits(fields))
             assertEquals(fields, PerformanceOverlayPolicy.fromBits(PerformanceOverlayPolicy.toBits(fields)))
@@ -140,14 +140,14 @@ class PerformanceOverlayPolicyTest {
     }
 
     @Test
-    fun `the stored default is the original four lines`() {
-        assertEquals(legacy, PerformanceOverlayPolicy.fromBits(PerformanceOverlayPolicy.DEFAULT_BITS))
+    fun `the stored default is the original four lines and the delay`() {
+        assertEquals(legacy + PerformanceOverlayField.LATE, PerformanceOverlayPolicy.fromBits(PerformanceOverlayPolicy.DEFAULT_BITS))
         assertFalse(PerformanceOverlayField.BITRATE in PerformanceOverlayPolicy.fromBits(0b1111))
     }
 
     @Test
     fun `unknown bits are ignored`() {
-        assertEquals(all, PerformanceOverlayPolicy.fromBits(0x1FF))
+        assertEquals(all, PerformanceOverlayPolicy.fromBits(0x3FF))
     }
 
     @Test
@@ -167,7 +167,7 @@ class PerformanceOverlayPolicyTest {
     fun `describe names the fields and the sources`() {
         assertEquals("fields=FPS sources=none side=left",
             PerformanceOverlayPolicy.describe(setOf(PerformanceOverlayField.FPS)))
-        assertEquals("fields=FPS,CPU,TEMP,FRAME,BATTERY,MEMORY,WIFI,BITRATE sources=cpu,temp,battery,memory,wifi side=left",
+        assertEquals("fields=FPS,CPU,TEMP,FRAME,BATTERY,MEMORY,WIFI,BITRATE,LATE sources=cpu,temp,battery,memory,wifi side=left",
             PerformanceOverlayPolicy.describe(all))
         assertEquals("fields=none sources=none side=left", PerformanceOverlayPolicy.describe(emptySet()))
     }

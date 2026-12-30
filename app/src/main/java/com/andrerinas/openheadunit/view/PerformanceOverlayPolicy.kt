@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** One overlay line each. Declaration order is the print order; the bit is the stored flag. */
 enum class PerformanceOverlayField(val bit: Int) {
-    FPS(1), CPU(2), TEMP(4), FRAME(8), BATTERY(16), MEMORY(32), WIFI(64), BITRATE(128)
+    FPS(1), CPU(2), TEMP(4), FRAME(8), BATTERY(16), MEMORY(32), WIFI(64), BITRATE(128), LATE(256)
 }
 
 /** What the sampler must read for the chosen lines. */
@@ -35,7 +35,7 @@ data class OverlayConfig(
  */
 object PerformanceOverlayPolicy {
 
-    const val DEFAULT_BITS = 0b1111
+    const val DEFAULT_BITS = 0b1111 or 256
 
     val DEFAULT_ORDER: List<PerformanceOverlayField> = PerformanceOverlayField.values().toList()
 
@@ -89,7 +89,8 @@ object PerformanceOverlayPolicy {
         frameAgeMs: Long?,
         device: DeviceReadings = DeviceReadings(),
         link: LinkRate? = null,
-        order: List<PerformanceOverlayField> = DEFAULT_ORDER
+        order: List<PerformanceOverlayField> = DEFAULT_ORDER,
+        late: com.andrerinas.openheadunit.decoder.video.VideoLateness.Report? = null
     ): String = order.filter { it in fields }.joinToString("\n") { field ->
         when (field) {
             PerformanceOverlayField.FPS -> "FPS: ${fps?.toString() ?: "--"}"
@@ -108,6 +109,7 @@ object PerformanceOverlayPolicy {
                 if (device.batteryPercent != null && device.pluggedIn) "Batt: $level +" else "Batt: $level"
             }
             PerformanceOverlayField.MEMORY -> "Mem: ${device.freeMemoryMb?.let { "${it}MB" } ?: "--"}"
+            PerformanceOverlayField.LATE -> "Late: Wi-Fi ${late?.linkMs?.let { "${it}ms" } ?: "--"} / video chip ${late?.decoderMs?.let { "${it}ms" } ?: "--"}"
             PerformanceOverlayField.WIFI -> "RSSI: ${device.stationRssiDbm?.let { "${it}dBm" } ?: "--"}"
             PerformanceOverlayField.BITRATE -> if (link == null) "Link: --" else String.format(
                 Locale.US, "Link: %.1f Mbps (V %.1f / A %.1f)", link.totalMbps, link.videoMbps, link.audioMbps

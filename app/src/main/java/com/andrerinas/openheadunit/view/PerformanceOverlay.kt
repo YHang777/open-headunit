@@ -34,7 +34,8 @@ class PerformanceOverlay(
     private val settings: Settings,
     private val lastFrameRenderedMs: () -> Long,
     private val inboundTotals: () -> InboundRateMonitor.Totals?,
-    private val inboundWindowEdge: () -> InboundRateMonitor.Totals?
+    private val inboundWindowEdge: () -> InboundRateMonitor.Totals?,
+    private val lateness: () -> com.andrerinas.openheadunit.decoder.video.VideoLateness.Report? = { null }
 ) {
     private var textView: TextView? = null
     private var currentFps: Int? = null
@@ -230,7 +231,8 @@ class PerformanceOverlay(
         }
         return PerformanceOverlayPolicy.format(
             fields, fpsSnapshot, metrics.appCpuPercent, metrics.totalCpuPercent,
-            metrics.loadAverage, metrics.temperatureC, frameAgeMs, metrics.device, link, order
+            metrics.loadAverage, metrics.temperatureC, frameAgeMs, metrics.device, link, order,
+            if (PerformanceOverlayField.LATE in fields) lateness() else null
         )
     }
 

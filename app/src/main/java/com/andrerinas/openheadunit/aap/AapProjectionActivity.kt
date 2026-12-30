@@ -254,7 +254,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             settings,
             { videoDecoder.lastFrameRenderedMs },
             { commManager.inboundTotals },
-            { commManager.inboundWindowEdge }
+            { commManager.inboundWindowEdge },
+            { videoDecoder.lateness.take() }
         )
     }
 
@@ -1469,6 +1470,8 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             lyrics.picture = { if (::projectionView.isInitialized) projectionView as View else null }
             lyrics.onFullScreen = { phoneBatteryView?.setCovered(it) }
             lyrics.onCovering = ::setPictureCovered
+            val sound = App.provide(this).audioDecoder
+            lyrics.musicWaitingMs = { (sound.galPlaybackSample(com.andrerinas.openheadunit.aap.protocol.Channel.ID_AUD, sound.captureSession())?.audioQueueUs ?: 0L) / 1000 }
             lyrics.onKey = { key ->
                 commManager.sendLogicalKey(key, true, source = CommManager.SOURCE_SCREEN)
                 commManager.sendLogicalKey(key, false, source = CommManager.SOURCE_SCREEN)

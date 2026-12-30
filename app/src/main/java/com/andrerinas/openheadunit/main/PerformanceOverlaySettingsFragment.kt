@@ -139,7 +139,8 @@ class PerformanceOverlaySettingsFragment : Fragment() {
         OverlayLine(PerformanceOverlayField.BATTERY, R.string.overlay_field_battery, R.string.overlay_field_battery_summary),
         OverlayLine(PerformanceOverlayField.MEMORY, R.string.overlay_field_memory, null),
         OverlayLine(PerformanceOverlayField.WIFI, R.string.overlay_field_wifi_signal, R.string.overlay_field_wifi_signal_summary),
-        OverlayLine(PerformanceOverlayField.BITRATE, R.string.overlay_field_bitrate, R.string.overlay_field_bitrate_summary)
+        OverlayLine(PerformanceOverlayField.BITRATE, R.string.overlay_field_bitrate, R.string.overlay_field_bitrate_summary),
+        OverlayLine(PerformanceOverlayField.LATE, R.string.overlay_field_late, R.string.overlay_field_late_summary)
     ).associateBy { it.field }
 
     private fun updateSettingsList() {
