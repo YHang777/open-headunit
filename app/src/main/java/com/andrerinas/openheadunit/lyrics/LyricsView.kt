@@ -30,13 +30,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Timed lyrics written straight onto the album picture of Android Auto's song card, over a shade that
  * fades out downwards, so there is no box. Sized in Android Auto's own dp to line up with the card.
- * Touches pass through to Android Auto; only the small button takes them, to show or hide the words.
+ * Touches pass through to Android Auto; only the small button takes them, to show or hide the words, or held to change their size.
  */
 @SuppressLint("ViewConstructor")
 class LyricsView(context: Context, private val settings: Settings) : FrameLayout(context) {
     private val strip = LinearLayout(context)
     private val shade = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(0xE6000000.toInt(), 0xB3000000.toInt(), 0x00000000))
+        intArrayOf(0xB3000000.toInt(), 0xCC000000.toInt(), 0x99000000.toInt(), 0x00000000))
     private val round = GradientDrawable().apply { setColor(0x99000000.toInt()) }
     private val current = label(Color.WHITE).apply { maxLines = 2; typeface = Typeface.DEFAULT_BOLD }
     private val next = label(0xB3FFFFFF.toInt())
@@ -45,6 +45,7 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
     private var open = true
     private var hiddenByHost = false
     private var rise = 0f
+    private var shown = Triple("", "", "")
 
     init {
         strip.orientation = LinearLayout.VERTICAL
@@ -55,6 +56,13 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         button.gravity = Gravity.CENTER
         @Suppress("DEPRECATION") button.setBackgroundDrawable(round)
         button.setOnClickListener { open = !open; layoutParts() }
+        button.setOnLongClickListener {
+            settings.lyricsSize = (settings.lyricsSize + 1) % LyricsSize.entries.size
+            open = true
+            layoutParts()
+            show(shown.first, shown.second, shown.third)
+            true
+        }
         addView(strip)
         addView(button)
         visibility = View.GONE
@@ -75,18 +83,22 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         shade.cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
         round.cornerRadius = px(BUTTON / 2).toFloat()
         rise = px(8).toFloat()
-        current.setTextSize(TypedValue.COMPLEX_UNIT_PX, 21 * scale)
-        next.setTextSize(TypedValue.COMPLEX_UNIT_PX, 15 * scale)
-        later.setTextSize(TypedValue.COMPLEX_UNIT_PX, 15 * scale)
+        val at = LyricsLayout.of(LyricsSize.of(settings.lyricsSize), width / scale, height / scale)
+        current.maxLines = at.lines
+        current.setTextSize(TypedValue.COMPLEX_UNIT_PX, at.current * scale)
+        next.setTextSize(TypedValue.COMPLEX_UNIT_PX, at.next * scale)
+        later.setTextSize(TypedValue.COMPLEX_UNIT_PX, at.next * scale)
+        later.visibility = if (at.showLater) View.VISIBLE else View.GONE
         button.setTextSize(TypedValue.COMPLEX_UNIT_PX, 18 * scale)
         next.setPadding(0, px(8), 0, 0)
-        later.setPadding(0, px(5), 0, 0)
-        strip.setPadding(px(17), px(16), px(17), px(38))
-        val cardWidth = minOf(px(CARD_WIDTH), (width * MAX_WIDTH).toInt())
-        strip.layoutParams = LayoutParams(cardWidth, LayoutParams.WRAP_CONTENT, Gravity.LEFT or Gravity.TOP)
+        later.setPadding(0, px(6), 0, 0)
+        strip.setPadding(px(17), (at.top * scale).toInt(), px(17), 0)
+        val cardWidth = (at.cardWidth * scale).toInt()
+        // A fixed height, so the shade does not jump with the length of each line.
+        strip.layoutParams = LayoutParams(cardWidth, (at.height * scale).toInt(), Gravity.LEFT or Gravity.TOP)
             .apply { setMargins(px(CARD_EDGE), px(CARD_EDGE), 0, 0) }
         button.layoutParams = LayoutParams(px(BUTTON), px(BUTTON), Gravity.LEFT or Gravity.TOP)
-            .apply { setMargins(px(CARD_EDGE) + cardWidth - px(BUTTON) - px(10), px(BUTTON_TOP), 0, 0) }
+            .apply { setMargins(px(CARD_EDGE) + cardWidth - px(BUTTON) - px(10), (at.height * scale).toInt(), 0, 0) }
         strip.visibility = if (open) View.VISIBLE else View.GONE
         button.alpha = if (open) 0.6f else 1f
     }
@@ -141,8 +153,11 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
 
     /** The lines move up as the song does. */
     private fun show(line: String, following: String, after: String = "") {
+        shown = Triple(line, following, after)
         val room = strip.layoutParams.width - strip.paddingLeft - strip.paddingRight
-        current.text = if (current.paint.measureText(line) > room) Lyrics.splitAtMiddleSpace(line) else line
+        val halves = Lyrics.splitAtMiddleSpace(line)
+        // Halves that would wrap again read worse than the line wrapping by itself.
+        current.text = if (current.paint.measureText(line) > room && halves.split('\n').all { current.paint.measureText(it) <= room }) halves else line
         next.text = following
         later.text = after
         listOf(current, next, later).forEach {
@@ -162,13 +177,10 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
 
     private companion object {
         const val NOTE = "\u266A"
-        // Android Auto's song card, in its dp.
+        // Android Auto's song card, in its dp; the rest is in LyricsLayout.
         const val CARD_EDGE = 10
-        const val CARD_WIDTH = 304
         const val CARD_RADIUS = 24
-        const val MAX_WIDTH = 0.45f
         const val BUTTON = 36
-        const val BUTTON_TOP = 150 // On the picture, below the words and above the song title.
         const val MOVE_MS = 260L
         const val SETTLE_MS = 400L
         const val TICK_MS = 150L

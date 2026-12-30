@@ -91,6 +91,7 @@ object SettingsBackupManager {
         "hide-battery-level" to ValueType.BOOLEAN,
         "phone-battery-position" to ValueType.INT,
         "lyrics-view" to ValueType.BOOLEAN,
+        "lyrics-size" to ValueType.INT,
         "hide-phone-signal" to ValueType.BOOLEAN,
         "hide-clock" to ValueType.BOOLEAN,
         "hide-exit-button" to ValueType.BOOLEAN,

@@ -333,6 +333,7 @@ class SettingsFragment : Fragment() {
 
     private var pendingHideBatteryLevel by pending::hideBatteryLevel
     private var pendingLyricsView by pending::lyricsView
+    private var pendingLyricsSize by pending::lyricsSize
     private var pendingPhoneBatteryPosition by pending::phoneBatteryPosition
     private var pendingHidePhoneSignal by pending::hidePhoneSignal
     private var pendingHideClock by pending::hideClock
@@ -866,6 +867,7 @@ class SettingsFragment : Fragment() {
         pendingInsetBottom?.let { if (it != settings.insetBottom) settings.insetBottom = it }
         pendingHidePhoneSignal?.let { if (it != settings.hidePhoneSignal) settings.hidePhoneSignal = it }
         pendingLyricsView?.let { if (it != settings.lyricsView) settings.lyricsView = it }
+        pendingLyricsSize?.let { if (it != settings.lyricsSize) settings.lyricsSize = it }
         pendingPhoneBatteryPosition?.let { if (it != settings.phoneBatteryPosition) settings.phoneBatteryPosition = it }
         pendingHideBatteryLevel?.let { if (it != settings.hideBatteryLevel) settings.hideBatteryLevel = it }
         pendingHideClock?.let { if (it != settings.hideClock) settings.hideClock = it }
@@ -2924,6 +2926,26 @@ class SettingsFragment : Fragment() {
                 pendingLyricsView = isChecked
                 checkChanges()
                 updateSettingsList()
+            }
+        ))
+
+        val lyricsSizes = arrayOf("Normal", "Large", "Extra large")
+        val lyricsSize = pendingLyricsSize ?: settings.lyricsSize
+        items.add(SettingItem.SettingEntry(
+            stableId = "lyricsSize",
+            nameResId = R.string.lyrics_size,
+            descriptionResId = R.string.lyrics_size_description,
+            value = lyricsSizes[lyricsSize],
+            onClick = { _ ->
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.lyrics_size)
+                    .setSingleChoiceItems(lyricsSizes, lyricsSize) { dialog, which ->
+                        pendingLyricsSize = which
+                        checkChanges()
+                        dialog.dismiss()
+                        updateSettingsList()
+                    }
+                    .show()
             }
         ))
 

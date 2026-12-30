@@ -60,6 +60,37 @@ class LyricsTest {
         assertNull(LyricsRepository.firstMatch(track, { it }) { _, _ -> listOf(LyricsRepository.Candidate(266.0, "x")) })
     }
 
+    @Test fun `netease is asked in simplified without notes`() {
+        val table = SimplifiedChinese(java.io.File("src/main/assets/lyrics/simplified.txt").readText())
+        assertEquals(listOf(SongGuess.Query("明日坐标", "林俊杰")),
+            SongGuess.netEaseQueries("明日座標 (王者榮耀十週年版本主題曲)", "林俊傑 & 王者榮耀", table::convert))
+    }
+
+    @Test fun `the second source covers a first that fails or has none`() {
+        assertEquals("b", LyricsRepository.eitherSource({ null }, { "b" }))
+        assertEquals("b", LyricsRepository.eitherSource({ throw java.io.IOException("HTTP 429") }, { "b" }))
+        assertNull(LyricsRepository.eitherSource({ null }, { throw java.io.IOException() }))
+        assertThrows(java.io.IOException::class.java) { LyricsRepository.eitherSource({ throw java.io.IOException() }, { null }) }
+    }
+
+    @Test fun `credits are not lyrics`() {
+        val lines = Lyrics.parse("[00:00.00]作词 : 易家扬\n[00:01.00]编曲：吴庆隆\n[00:02.00]制作人/监制: x\n[00:16.00]鼓励我说：走\n[00:20.00]曲终人散")!!.lines
+        assertEquals(listOf("鼓励我说：走", "曲终人散"), lines.map { it.text })
+    }
+
+    @Test fun `the wide layout fills its card and stays on the picture`() {
+        for (size in LyricsSize.values()) {
+            val wide = LyricsLayout.of(size, 1360f, 795f)
+            assertEquals(381f, wide.cardWidth, 1f)
+            assertTrue(wide.height + 36 < 520) // Where the song title starts on that unit.
+            val small = LyricsLayout.of(size, 1024f, 600f)
+            assertEquals(304f, small.cardWidth, 0f)
+            assertTrue(wide.current > small.current)
+            assertEquals(21f, LyricsLayout.of(size, 700f, 100f).current, 0.01f)
+        }
+        assertEquals(LyricsSize.LARGE, LyricsSize.of(9))
+    }
+
     @Test fun `title notes are dropped`() {
         assertEquals("晴天", SongGuess.plainTitle("晴天 (Official MV)"))
         assertEquals("可能", SongGuess.plainTitle("可能【抖音热播】"))

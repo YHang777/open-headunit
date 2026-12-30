@@ -45,7 +45,7 @@ object SettingsFilterPolicy {
         // Input (mediaKeyRouting is shared with CarPlay HID)
         "keymap", "enableRotary", "volumeKeysToPhone",
         // Theming (hideExitButton is shared with CarPlay's OEM icon)
-        "loadingScreen", "hideClock", "hidePhoneSignal", "phoneBatteryPosition", "lyricsView", "hideBatteryLevel",
+        "loadingScreen", "hideClock", "hidePhoneSignal", "phoneBatteryPosition", "lyricsView", "lyricsSize", "hideBatteryLevel",
     )
 
     /** The head unit specific screen, which only the Advanced tab lists, also while searching. */

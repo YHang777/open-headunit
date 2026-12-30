@@ -52,6 +52,16 @@ object SongGuess {
         return asked.filter { it.title.isNotBlank() }.take(MOST)
     }
 
+    /** NetEase names songs in Simplified Chinese and is asked without notes, for the singer or the upload's guess. */
+    fun netEaseQueries(title: String, artist: String, simplify: (String) -> String): List<Query> {
+        // One character at a time turns 座標 into 座标, which is written 坐标.
+        val t = if (KANA_OR_HANGUL.containsMatchIn(title)) title else simplify(title).replace("座标", "坐标")
+        val a = simplify(artist)
+        val asked = linkedSetOf(Query(plainTitle(t), plainTitle(a).split(SEVERAL).first()))
+        names(t)?.let { (first, second) -> asked += Query(first, second); asked += Query(second, first) }
+        return asked.filter { it.title.isNotBlank() }
+    }
+
     /** The two names in an upload's title, the likelier song name first. */
     private fun names(title: String): Pair<String, String>? {
         val text = title.replace(TAIL, "")

@@ -113,13 +113,14 @@ object PhoneLink {
     }
 
     /** The closest recording the phone finds, or null for none. Blocks; throws without an answer. */
-    fun findLyrics(title: String, artist: String, durationSeconds: Int): Found? {
+    fun findLyrics(title: String, artist: String, durationSeconds: Int, source: String? = null): Found? {
         val link = socket ?: throw IOException("no phone link")
         val id = ids.incrementAndGet()
         val answer = ArrayBlockingQueue<JSONObject>(1)
         waiting[id] = answer
         try {
             val request = JSONObject().put("id", id).put("title", title).put("artist", artist).put("seconds", durationSeconds)
+                .put("source", source) // Left out when null.
             synchronized(this) {
                 link.getOutputStream().apply { write((request.toString() + "\n").toByteArray(Charsets.UTF_8)); flush() }
             }

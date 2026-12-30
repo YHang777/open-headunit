@@ -7,13 +7,14 @@ import com.andrerinas.openheadunit.utils.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
 import kotlin.math.abs
 
-/** Looks songs up on LRCLIB, which is sent the title and artist and nothing about the user. */
+/** Looks songs up on LRCLIB, then NetEase. They are sent the title and artist and nothing about the user. */
 object LyricsRepository {
     data class Candidate(val durationSeconds: Double, val synced: String)
 
@@ -77,10 +78,31 @@ object LyricsRepository {
 
     private const val FILL_GAP_MS = 1000L
 
-    private fun lookUp(context: Context, track: NowPlaying.Track, simplified: SimplifiedChinese): String? =
-        firstMatch(track, simplified::convert) { title, artist ->
+    private fun lookUp(context: Context, track: NowPlaying.Track, simplified: SimplifiedChinese): String? = eitherSource(
+        { firstMatch(track, simplified::convert) { title, artist ->
             search(context, track.durationSeconds, "track_name" to title, "artist_name" to artist)
+        } },
+        { SongGuess.netEaseQueries(track.title, track.artist, simplified::convert).firstNotNullOfOrNull { (title, artist) ->
+            searchNetEase(context, title, artist.orEmpty(), track.durationSeconds)
+        } }
+    )
+
+    /** The second source also stands in for a first one that fails, such as LRCLIB when asked too often. */
+    fun eitherSource(first: () -> String?, second: () -> String?): String? {
+        var failure: Exception? = null
+        try {
+            first()?.let { return it }
+        } catch (e: Exception) {
+            failure = e
         }
+        try {
+            second()?.let { return it }
+        } catch (e: Exception) {
+            AppLog.w("Lyrics: second source: ${e.javaClass.simpleName}: ${e.message}")
+        }
+        failure?.let { throw it }
+        return null
+    }
 
     fun firstMatch(track: NowPlaying.Track, simplify: (String) -> String, search: (String, String) -> List<Candidate>): String? {
         for (query in SongGuess.queries(track.title, track.artist, simplify)) {
@@ -112,6 +134,29 @@ object LyricsRepository {
         }
         val url = SEARCH + query.filter { it.second.isNotEmpty() }
             .joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" }
+        val found = JSONArray(get(context, url) ?: return emptyList())
+        return (0 until found.length()).mapNotNull { i ->
+            val item = found.getJSONObject(i)
+            if (item.isNull("syncedLyrics")) null
+            else Candidate(item.optDouble("duration", 0.0), item.getString("syncedLyrics"))
+        }.filter { it.synced.isNotBlank() }
+    }
+
+    private fun searchNetEase(context: Context, title: String, artist: String, durationSeconds: Int): String? {
+        if (PhoneLink.connected.value) try {
+            // An older phone app answers from LRCLIB, so the length is checked here too.
+            return PhoneLink.findLyrics(title, artist, durationSeconds, "netease")
+                ?.takeIf { durationSeconds <= 0 || abs(it.durationSeconds - durationSeconds) <= MATCH_SECONDS }?.synced
+        } catch (e: java.io.IOException) {
+            AppLog.d("Lyrics: through the phone: ${e.message}")
+        }
+        val answer = JSONObject(get(context, NetEase.searchUrl(title, artist)) ?: return null)
+        return NetEase.matches(answer, title, artist, durationSeconds).take(NetEase.MOST_SONGS)
+            .firstNotNullOfOrNull { song -> get(context, NetEase.lyricsUrl(song))?.let { NetEase.words(JSONObject(it)) } }
+    }
+
+    /** Null when the site refuses this one question: no lyrics, and no reason to hold up other songs. */
+    private fun get(context: Context, url: String): String? {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 8000
@@ -122,15 +167,9 @@ object LyricsRepository {
             if (conn is HttpsURLConnection) {
                 ConscryptInitializer.httpsSocketFactory(context)?.let { conn.sslSocketFactory = it }
             }
-            // The site refuses this one question: no lyrics, and no reason to hold up other songs.
-            if (conn.responseCode in 400..499 && conn.responseCode != 408 && conn.responseCode != 429) return emptyList()
+            if (conn.responseCode in 400..499 && conn.responseCode != 408 && conn.responseCode != 429) return null
             if (conn.responseCode != 200) throw java.io.IOException("HTTP ${conn.responseCode}")
-            val found = JSONArray(conn.inputStream.use { it.reader(Charsets.UTF_8).readText() })
-            return (0 until found.length()).mapNotNull { i ->
-                val item = found.getJSONObject(i)
-                if (item.isNull("syncedLyrics")) null
-                else Candidate(item.optDouble("duration", 0.0), item.getString("syncedLyrics"))
-            }.filter { it.synced.isNotBlank() }
+            return conn.inputStream.use { it.reader(Charsets.UTF_8).readText() }
         } finally {
             conn.disconnect()
         }
