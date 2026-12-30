@@ -1937,6 +1937,10 @@
     <string name="lyrics_view">Lyrics</string>
     <string name="lyrics_view_description">Sends song title and artist to LRCLIB, NetEase and Kugou.</string>
     <string name="lyrics_size">Lyrics Size</string>
+    <string name="lyrics_timing">Lyrics Timing</string>
+    <string name="lyrics_timing_description">Or use the arrow buttons in full-screen lyrics.</string>
+    <string name="lyrics_earlier">Lyrics earlier</string>
+    <string name="lyrics_later">Lyrics later</string>
     <string name="lyrics_full">Lyrics on the whole screen</string>
     <string name="lyrics_previous">Previous song</string>
     <string name="lyrics_play_pause">Play or pause</string>

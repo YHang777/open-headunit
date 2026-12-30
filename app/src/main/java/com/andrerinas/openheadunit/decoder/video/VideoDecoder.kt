@@ -391,6 +391,9 @@ class VideoDecoder(
         private set
 
     val lateness = VideoLateness()
+    private val heldFrames = HeldFrameNudge()
+    /** Feed thread only. */
+    private var lastFedPts = 0L
 
     /** Called once in a session, from the output thread, when [slowWindows] says the codec is too slow. */
     @Volatile var onTooSlow: (() -> Unit)? = null
@@ -1252,6 +1255,7 @@ class VideoDecoder(
             // Check if a restart was requested by output thread
             if (decoderNeedsRestart) {
                 AppLog.w("Decoder restart requested: $decoderRestartReason")
+                if (heldFrames.failed(elapsedRealtime())) AppLog.w("VideoDecoder: no more nudges, as one may have caused this")
 
                 // Bound repeated cold-start failures, but never change the stream's codec to
                 // recover a decoder. That would feed the same bytes to an incompatible decoder.
@@ -1668,10 +1672,14 @@ class VideoDecoder(
         val isCurrent = { isCurrentFeed(owner) }
         while (isCurrentFeed(owner)) {
             val frame = try {
-                owner.queue.poll(FEED_POLL_MS, TimeUnit.MILLISECONDS)
+                owner.queue.poll(heldFrames.pollMs(FEED_POLL_MS), TimeUnit.MILLISECONDS)
             } catch (_: InterruptedException) {
                 break
-            } ?: continue
+            }
+            if (frame == null) {
+                nudgeHeldFrame(owner)
+                continue
+            }
             try {
                 if (frame.generation != owner.generation || !FeedLoopPolicy.shouldFeed(
                         running, feedThread === owner.thread, codec === owner.codec, decoderNeedsRestart
@@ -1709,6 +1717,25 @@ class VideoDecoder(
         }
         events.dispatch(isCurrent)
         AppLog.i("Feed thread stopped")
+    }
+
+    /** See [HeldFrameNudge]. */
+    private fun nudgeHeldFrame(owner: FeedOwner) {
+        if (!heldFrames.due(elapsedRealtime()) || decoderNeedsRestart || !isCurrentFeed(owner)) return
+        try {
+            val index = owner.codec.dequeueInputBuffer(0)
+            if (index < 0) return
+            val buffer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) owner.codec.getInputBuffer(index)
+                else owner.inputBuffers?.get(index)
+            val delimiter = HeldFrameNudge.delimiter(owner.type == CodecType.H265)
+            buffer?.clear()
+            buffer?.put(delimiter)
+            heldFrames.nudged(elapsedRealtime())
+            owner.codec.queueInputBuffer(index, 0, if (buffer == null) 0 else delimiter.size, lastFedPts, 0)
+        } catch (e: Exception) {
+            heldFrames.failed(elapsedRealtime())
+            AppLog.w("VideoDecoder: could not nudge a held frame: ${e.message}")
+        }
     }
 
     /**
@@ -2182,7 +2209,8 @@ class VideoDecoder(
                 // answer for every device too old to have the official feature at all.
                 advertisesLowLatencyFeature = (capability?.lowLatency
                     ?: DecoderCapabilityReport.advertisesLowLatency(bestCodec, mimeType)) == true,
-                lowLatencyRequested = settings.debugVideoLowLatency,
+                lowLatencyRequested = settings.debugVideoLowLatency || settings.smoothMode != SmoothMode.OFF &&
+                    DecoderConfigLadder.holdsFramesBack(bestCodec, Build.VERSION.SDK_INT),
                 // The same rate the capability line was asked about, so a component that said it
                 // could sustain a rate is then asked to clock itself for it.
                 operatingRate = streamFps,
@@ -2223,6 +2251,8 @@ class VideoDecoder(
                     if (request.generation != decoderGeneration) return
                     candidate.start()
                     started = true
+                    lateness.setup = { "${width}x$height, ${tier.label}${heldFrames.told()}" }
+                    heldFrames.begin(settings.smoothMode != SmoothMode.OFF && DecoderConfigLadder.holdsFramesBack(bestCodec, Build.VERSION.SDK_INT))
                     if (attempt > 0) {
                         AppLog.w("Decoder accepted the format only with optionalKeys=${tier.label}")
                     }
@@ -2497,6 +2527,10 @@ class VideoDecoder(
             } ?: return FeedResult.NO_INPUT_BUFFER
             // Output may already be released before this call returns. Reserve first, but do not
             // let provisional output acknowledge a keyframe whose input ultimately throws.
+            if (flags == 0) {
+                lastFedPts = pts
+                heldFrames.fed(pts, elapsedRealtime())
+            }
             currentCodec.queueInputBuffer(inputIndex, 0, inputBuffer.limit(), pts, flags)
             queued = true
             publishFeed(owner) {
@@ -2706,6 +2740,7 @@ class VideoDecoder(
                     // read as a codec that stopped decoding. lastFrameRenderedMs stays the display
                     // watchdogs' instrument and is stamped only when a frame reaches the surface.
                     lastOutputMs = elapsedRealtime()
+                    heldFrames.cameOut(bufferInfo.presentationTimeUs, lastOutputMs)
                     // The frame's input stamp is its arrival time on the same session clock, so the
                     // difference is what the component held it for. Sampled on the first dequeue of
                     // the pass because the catch-up drain below reuses bufferInfo.
@@ -2740,6 +2775,7 @@ class VideoDecoder(
                         if (readyIndex >= 0) {
                             readyIndices[readyCount] = readyIndex
                             readyTimestamps[readyCount++] = bufferInfo.presentationTimeUs
+                            heldFrames.cameOut(bufferInfo.presentationTimeUs, elapsedRealtime())
                         } else if (readyIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                             handleOutputFormatChange(currentCodec, currentCodec.outputFormat)
                         } else {

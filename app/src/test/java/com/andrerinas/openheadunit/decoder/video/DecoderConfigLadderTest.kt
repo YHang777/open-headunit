@@ -62,6 +62,13 @@ class DecoderConfigLadderTest {
     }
 
     @Test
+    fun `smooth mode asks by itself only on old MediaTek units`() {
+        assertTrue(DecoderConfigLadder.holdsFramesBack("OMX.MTK.VIDEO.DECODER.AVC", 27))
+        assertFalse(DecoderConfigLadder.holdsFramesBack("OMX.MTK.VIDEO.DECODER.AVC", 30))
+        assertFalse(DecoderConfigLadder.holdsFramesBack(qcom, 27))
+    }
+
+    @Test
     fun `the official key is preferred where the component advertises it`() {
         val tiers = DecoderConfigLadder.tiers(qcom, 34, advertisesLowLatencyFeature = true, lowLatencyRequested = true)
         assertEquals(2, tiers.size)

@@ -93,6 +93,38 @@ class LyricsFlowTest {
         song("Z"); pass(700)
     }
 
+    @Test fun `the arrows move the lines, and are clear of the music buttons`() {
+        press(R.string.lyrics_full)
+        song("A"); play(0, 6); report(State.PLAYING, 6); pass(500)
+        assertEquals("A1", line())
+        repeat(4) { press(R.string.lyrics_earlier) }
+        pass(300)
+        assertEquals(1000, settings.lyricsTimingMs)
+        assertEquals("A2", line())
+        repeat(4) { press(R.string.lyrics_later) }
+        pass(300)
+        assertEquals("A1", line())
+        val names = listOf(R.string.lyrics_animation, R.string.lyrics_later, R.string.lyrics_earlier, R.string.lyrics_previous,
+            R.string.lyrics_play_pause, R.string.lyrics_next, R.string.lyrics_full, R.string.lyrics_view).map(context::getString)
+        val places = all().filter { it.contentDescription in names }.map { button ->
+            android.graphics.Rect(0, 0, button.width, button.height).also { view.offsetDescendantRectToMyCoords(button, it) }
+        }
+        assertEquals(names.size, places.size)
+        for (i in places.indices) for (j in 0 until i) assertFalse("${names[i]} ${places[i]} ${places[j]}", android.graphics.Rect.intersects(places[i], places[j]))
+        press(R.string.lyrics_full)
+        assertTrue(all().filter { it.contentDescription == context.getString(R.string.lyrics_later) }.none { it.visibility == View.VISIBLE })
+    }
+
+    @Test fun `a small correction does not take a line back`() {
+        var waiting = 200L
+        view.musicWaitingMs = { waiting }
+        song("A"); play(0, 8); pass(500)
+        assertEquals("A2", line())
+        waiting = 700
+        pass(100)
+        assertEquals("A2", line())
+    }
+
     @Test fun `a pause holds the line and its fill, and play goes on from there`() {
         settings.lyricsAnimation = LyricsAnimation.KARAOKE.ordinal
         view.find = { Lyrics((1..60).map { n -> Lyrics.Line(n * 4000L, "我们的爱过了就不再回来$n") }) }

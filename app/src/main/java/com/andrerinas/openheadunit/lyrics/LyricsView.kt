@@ -53,6 +53,8 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
     private val button = IconButton(context, IconButton.Icon.NOTE)
     private val motion = IconButton(context, IconButton.Icon.STAR)
     private val expand = IconButton(context, IconButton.Icon.EXPAND)
+    private val laterButton = IconButton(context, IconButton.Icon.LATER)
+    private val earlierButton = IconButton(context, IconButton.Icon.EARLIER)
     private val full = FullLyrics(context)
     private val moving = LineMotion(current, listOf(next, later), large = false)
     private var fullScreen = false
@@ -75,10 +77,10 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
     private val hideHint = Runnable { hint.visibility = View.GONE }
     private var singMs = 0L
     private var sungMs = 0L
-    /** Looks a song up; only tests ask anything else. */
     /** How much music has arrived but not been played. */
     var musicWaitingMs: () -> Long = { 0L }
     private val musicDelay = MusicDelay()
+    /** Looks a song up; only tests ask anything else. */
     internal var find: suspend (NowPlaying.Track) -> Lyrics? = { LyricsRepository.find(context, it) }
     private var open = true
     private var hiddenByHost = false
@@ -94,6 +96,10 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         button.contentDescription = context.getString(R.string.lyrics_view)
         motion.contentDescription = context.getString(R.string.lyrics_animation)
         expand.contentDescription = context.getString(R.string.lyrics_full)
+        laterButton.contentDescription = context.getString(R.string.lyrics_later)
+        earlierButton.contentDescription = context.getString(R.string.lyrics_earlier)
+        laterButton.setOnClickListener { shiftTiming(-LyricsTiming.STEP_MS) }
+        earlierButton.setOnClickListener { shiftTiming(LyricsTiming.STEP_MS) }
         expand.setOnClickListener { setFullScreen(!fullScreen) }
         full.setOnClickListener { setFullScreen(false) }
         full.visibility = View.GONE
@@ -119,6 +125,8 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         addView(button)
         addView(motion)
         addView(expand)
+        addView(laterButton)
+        addView(earlierButton)
         addView(hint)
         visibility = View.GONE
     }
@@ -128,6 +136,11 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         hint(LyricsSize.LABELS[settings.lyricsSize])
         open = true
         layoutParts()
+    }
+
+    private fun shiftTiming(byMs: Int) {
+        settings.lyricsTimingMs += byMs
+        hint(LyricsTiming.label(settings.lyricsTimingMs))
     }
 
     /** True if the lyrics were over the whole screen. */
@@ -216,13 +229,20 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         put(motion, left)
         put(button, right - size)
         put(expand, right - 2 * size - px(10))
+        // Beside the star where the music buttons leave room, or else above it.
+        val beside = width / 2 - left - 3 * size - px(20) > px(FULL_BUTTON) * 5 / 2
+        listOf(laterButton, earlierButton).forEachIndexed { i, it ->
+            val on = (i + 1) * (size + px(10))
+            it.layoutParams = LayoutParams(size, size, Gravity.LEFT or Gravity.TOP)
+                .apply { if (beside) setMargins(left + on, y, 0, 0) else setMargins(left, y - on, 0, 0) }
+        }
         listOf(status, hint).forEach {
             it.setTextSize(TypedValue.COMPLEX_UNIT_PX, 18 * scale)
             it.setPadding(px(14), px(8), px(14), px(8))
         }
         hintShape.cornerRadius = px(18).toFloat()
         hint.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.LEFT or Gravity.TOP)
-            .apply { setMargins(left + size + px(8), y + size / 2 - px(18), 0, 0) }
+            .apply { if (fullScreen && beside) setMargins(left, y - px(46), 0, 0) else setMargins(left + size + px(8), y + size / 2 - px(18), 0, 0) }
         status.maxWidth = cardWidth - 2 * px(SIDE)
         statusShape.cornerRadius = px(18).toFloat()
         status.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.LEFT or Gravity.TOP)
@@ -239,11 +259,14 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
         status.visibility = if (!words && !fullScreen && status.text.isNotEmpty()) View.VISIBLE else View.GONE
         button.visibility = if (words || fullScreen) View.VISIBLE else View.GONE
         button.alpha = if (open) 0.7f else 1f
+        showTiming()
         listOf(motion, expand).forEach {
             it.visibility = if (fullScreen || open && words) View.VISIBLE else View.GONE
             it.alpha = 0.7f
         }
     }
+
+    private fun showTiming() = listOf(laterButton, earlierButton).forEach { it.visibility = if (fullScreen) View.VISIBLE else View.GONE; it.alpha = 0.7f }
 
     /** Names what a button just chose, for a moment. */
     private fun hint(text: String) {
@@ -288,13 +311,19 @@ class LyricsView(context: Context, private val settings: Settings) : FrameLayout
             kept = track to found
             full.stage.words.setLines(listOf(NOTE) + found.lines.map { it.text.ifEmpty { NOTE } })
             var last = Int.MIN_VALUE
+            var shift = settings.lyricsTimingMs
             while (true) {
                 // The phone's position runs ahead of the speakers by what waits to be played.
                 val nowMs = SystemClock.elapsedRealtime()
-                val position = nowPlaying.positionMs(nowMs) - musicDelay.update(settings.musicBufferMs.toLong(), musicWaitingMs(), nowMs)
-                val index = found.indexAt(position)
+                val position = nowPlaying.positionMs(nowMs) - musicDelay.update(settings.musicBufferMs.toLong(), musicWaitingMs(), nowMs) +
+                    LyricsTiming.LEAD_MS + settings.lyricsTimingMs
+                var index = found.indexAt(position)
+                // A small correction must not take back a line that has just come, unless a button asked for it.
+                if (index == last - 1 && shift == settings.lyricsTimingMs && nowPlaying.isPlaying.value &&
+                    found.lines[last].atMs - position < LyricsTiming.HOLD_MS) index = last
+                shift = settings.lyricsTimingMs
                 val from = found.lines.getOrNull(index)?.atMs ?: 0L
-                sungMs = position - from
+                sungMs = (position - from).coerceAtLeast(0)
                 if (index != last) {
                     last = index
                     full.stage.words.go(index + 1)

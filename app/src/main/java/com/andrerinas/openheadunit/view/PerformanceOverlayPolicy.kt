@@ -109,12 +109,24 @@ object PerformanceOverlayPolicy {
                 if (device.batteryPercent != null && device.pluggedIn) "Batt: $level +" else "Batt: $level"
             }
             PerformanceOverlayField.MEMORY -> "Mem: ${device.freeMemoryMb?.let { "${it}MB" } ?: "--"}"
-            PerformanceOverlayField.LATE -> "Late: Wi-Fi ${late?.linkMs?.let { "${it}ms" } ?: "--"} / video chip ${late?.decoderMs?.let { "${it}ms" } ?: "--"}"
+            PerformanceOverlayField.LATE -> lateLines(late)
             PerformanceOverlayField.WIFI -> "RSSI: ${device.stationRssiDbm?.let { "${it}dBm" } ?: "--"}"
             PerformanceOverlayField.BITRATE -> if (link == null) "Link: --" else String.format(
                 Locale.US, "Link: %.1f Mbps (V %.1f / A %.1f)", link.totalMbps, link.videoMbps, link.audioMbps
             )
         }
+    }
+
+    private fun lateLines(late: com.andrerinas.openheadunit.decoder.video.VideoLateness.Report?): String {
+        fun line(name: String, part: com.andrerinas.openheadunit.decoder.video.VideoLateness.Part?): String {
+            fun ms(value: Long?) = value?.let { "${it}ms" } ?: "--"
+            return "$name: arriving ${ms(part?.linkMs)} / video chip ${ms(part?.decoderMs)}\n" +
+                "   Wi-Fi silent ${ms(part?.silentMs)} / reply ${ms(part?.replyMs)}"
+        }
+        val band = when { late == null || late.mhz <= 0 -> null; late.mhz <= 4000 -> "2.4 GHz"; else -> "5 GHz" }
+        val video = listOfNotNull(late?.setup, band).joinToString(", ")
+        return listOfNotNull(line("Late now", late?.now), late?.let { line("Worst in 1 min", it.worst) },
+            video.takeIf { it.isNotEmpty() }?.let { "Video: $it" }).joinToString("\n")
     }
 
     /** Null on a missing snapshot, a session change, a backwards count or no elapsed time. */

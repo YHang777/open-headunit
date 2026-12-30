@@ -11,7 +11,7 @@ import android.view.View
 /** A small round button with a drawn icon, as old units lack many symbols in their fonts. */
 @SuppressLint("ViewConstructor")
 class IconButton(context: Context, icon: Icon) : View(context) {
-    enum class Icon { NOTE, STAR, EXPAND, SHRINK, PREVIOUS, PLAY, PAUSE, NEXT }
+    enum class Icon { NOTE, STAR, EXPAND, SHRINK, PREVIOUS, PLAY, PAUSE, NEXT, LATER, EARLIER }
 
     var icon = icon
         set(value) { field = value; invalidate() }
@@ -55,6 +55,12 @@ class IconButton(context: Context, icon: Icon) : View(context) {
                 path.moveTo(5f, 5f); path.lineTo(15.5f, 12f); path.lineTo(5f, 19f); path.close()
                 canvas.drawPath(path, fill)
                 canvas.drawRect(16.5f, 5f, 19f, 19f, fill)
+            }
+            // The words back, or ahead.
+            Icon.LATER, Icon.EARLIER -> {
+                if (icon == Icon.LATER) canvas.scale(-1f, 1f, 12f, 12f)
+                for (x in 0..1) { path.moveTo(5f + 8 * x, 5f); path.lineTo(11.5f + 8 * x, 12f); path.lineTo(5f + 8 * x, 19f) }
+                canvas.drawPath(path, line)
             }
             // Four corners, pointing out or in.
             Icon.EXPAND, Icon.SHRINK -> {

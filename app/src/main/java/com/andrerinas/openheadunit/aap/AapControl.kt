@@ -452,7 +452,7 @@ internal class AapControlService(
             Control.ControlMsgType.MESSAGE_PING_RESPONSE_VALUE -> {
                 // The reader already recorded receipt for link health. A response ends the
                 // exchange; replying here would turn an idle probe into a ping-pong loop.
-                message.parse(Control.PingResponse.newBuilder()).build()
+                aapTransport.notePingReply(message.parse(Control.PingResponse.newBuilder()).build().timestamp)
                 return 0
             }
             // Phone battery status is informational and needs no reply.

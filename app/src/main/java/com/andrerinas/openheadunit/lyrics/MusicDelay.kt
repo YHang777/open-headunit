@@ -2,7 +2,8 @@ package com.andrerinas.openheadunit.lyrics
 
 /**
  * How far the speakers are behind the phone. What waits to be played dips while the link is silent although the sound
- * goes on, so the most of the last seconds tells the delay. After a dropout it is more than the reserve that was set.
+ * goes on, so the most of the last seconds tells the delay. It can be more than the reserve that was
+ * set, after a dropout, or less, so the reserve only stands in until there is a reading.
  */
 internal class MusicDelay {
     private val slots = LongArray(SLOTS)
@@ -14,7 +15,7 @@ internal class MusicDelay {
         slot = now
         val at = (now % SLOTS).toInt()
         slots[at] = maxOf(slots[at], waitingMs)
-        return maxOf(reserveMs, slots.maxOrNull() ?: 0)
+        return (slots.maxOrNull() ?: 0).takeIf { it > 0 } ?: reserveMs
     }
 
     private companion object { const val SLOTS = 6; const val SLOT_MS = 1000L }

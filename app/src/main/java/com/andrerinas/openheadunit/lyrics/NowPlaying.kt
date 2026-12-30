@@ -60,7 +60,7 @@ class NowPlaying {
             // Where inside the second it really is stays unknown, so the middle errs least.
             val told = if (behind in 0..JITTER_MS) reported + 999 else reported + 500
             when {
-                position < reported -> position = if (reported - position <= 1000) reported else reported + 500
+                position < reported -> position = reported + if (reported - position <= 1000) 250 else 500
                 behind <= 0 -> doubt = null
                 !was || !playing || behind > SEEK_MS -> { position = told; doubt = null }
                 else -> {

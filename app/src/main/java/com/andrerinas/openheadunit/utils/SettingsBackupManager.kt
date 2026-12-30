@@ -92,6 +92,7 @@ object SettingsBackupManager {
         "phone-battery-position" to ValueType.INT,
         "lyrics-view" to ValueType.BOOLEAN,
         "lyrics-size" to ValueType.INT,
+        "lyrics-timing-ms" to ValueType.INT,
         "lyrics-animation" to ValueType.INT,
         "hide-phone-signal" to ValueType.BOOLEAN,
         "hide-clock" to ValueType.BOOLEAN,

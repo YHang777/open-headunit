@@ -255,7 +255,7 @@ class AapProjectionActivity : SurfaceActivity(), IProjectionView.Callbacks, Vide
             { videoDecoder.lastFrameRenderedMs },
             { commManager.inboundTotals },
             { commManager.inboundWindowEdge },
-            { videoDecoder.lateness.take() }
+            { videoDecoder.lateness.take(com.andrerinas.openheadunit.connection.wifi.direct.WifiBandCapability.sessionFrequencyMhz()) }
         )
     }
 

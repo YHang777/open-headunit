@@ -156,8 +156,8 @@ class LyricsTest {
     @Test fun `the delay of the speakers follows what waits to be played`() {
         val delay = MusicDelay()
         assertEquals(1000, delay.update(1000, 0, 5_000))
-        assertEquals(1000, delay.update(1000, 980, 6_000))
-        assertEquals(1000, delay.update(1000, 100, 7_000)) // The link is silent, the sound goes on.
+        assertEquals("less than the reserve waits", 700, delay.update(1000, 700, 6_000))
+        assertEquals(700, delay.update(1000, 100, 7_000)) // The link is silent, the sound goes on.
         assertEquals(1900, delay.update(1000, 1900, 8_000)) // A dropout, then all at once.
         assertEquals(1900, delay.update(1000, 1500, 12_000))
         assertEquals(1500, delay.update(1000, 1200, 14_500))

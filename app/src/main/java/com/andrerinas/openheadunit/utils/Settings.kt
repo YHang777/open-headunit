@@ -1477,6 +1477,11 @@ class Settings(private val context: Context) {
         get() = com.andrerinas.openheadunit.lyrics.LyricsAnimation.of(prefs.getInt("lyrics-animation", 0)).ordinal
         set(value) { prefs.edit().putInt("lyrics-animation", value).apply() }
 
+    /** See LyricsTiming. */
+    var lyricsTimingMs: Int
+        get() = com.andrerinas.openheadunit.lyrics.LyricsTiming.of(prefs.getInt("lyrics-timing-ms", 0))
+        set(value) { prefs.edit().putInt("lyrics-timing-ms", com.andrerinas.openheadunit.lyrics.LyricsTiming.of(value)).apply() }
+
     /** See LyricsSize. */
     var lyricsSize: Int
         get() = com.andrerinas.openheadunit.lyrics.LyricsSize.of(prefs.getInt("lyrics-size", com.andrerinas.openheadunit.lyrics.LyricsSize.DEFAULT)).ordinal

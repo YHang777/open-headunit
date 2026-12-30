@@ -335,6 +335,7 @@ class SettingsFragment : Fragment() {
     private var pendingHideBatteryLevel by pending::hideBatteryLevel
     private var pendingLyricsView by pending::lyricsView
     private var pendingLyricsSize by pending::lyricsSize
+    private var pendingLyricsTimingMs by pending::lyricsTimingMs
     private var pendingLyricsAnimation by pending::lyricsAnimation
     private var pendingPhoneBatteryPosition by pending::phoneBatteryPosition
     private var pendingHidePhoneSignal by pending::hidePhoneSignal
@@ -871,6 +872,7 @@ class SettingsFragment : Fragment() {
         pendingInsetBottom?.let { if (it != settings.insetBottom) settings.insetBottom = it }
         pendingHidePhoneSignal?.let { if (it != settings.hidePhoneSignal) settings.hidePhoneSignal = it }
         pendingLyricsView?.let { if (it != settings.lyricsView) settings.lyricsView = it }
+        pendingLyricsTimingMs?.let { if (it != settings.lyricsTimingMs) settings.lyricsTimingMs = it }
         pendingLyricsSize?.let { if (it != settings.lyricsSize) settings.lyricsSize = it }
         pendingLyricsAnimation?.let { if (it != settings.lyricsAnimation) settings.lyricsAnimation = it }
         pendingPhoneBatteryPosition?.let { if (it != settings.phoneBatteryPosition) settings.phoneBatteryPosition = it }
@@ -2967,6 +2969,26 @@ class SettingsFragment : Fragment() {
                     .setTitle(R.string.lyrics_size)
                     .setSingleChoiceItems(lyricsSizes, lyricsSize) { dialog, which ->
                         pendingLyricsSize = which
+                        checkChanges()
+                        dialog.dismiss()
+                        updateSettingsList()
+                    }
+                    .show()
+            }
+        ))
+
+        val lyricsTimings = com.andrerinas.openheadunit.lyrics.LyricsTiming.CHOICES
+        val lyricsTiming = pendingLyricsTimingMs ?: settings.lyricsTimingMs
+        items.add(SettingItem.SettingEntry(
+            stableId = "lyricsTiming",
+            nameResId = R.string.lyrics_timing,
+            descriptionResId = R.string.lyrics_timing_description,
+            value = com.andrerinas.openheadunit.lyrics.LyricsTiming.label(lyricsTiming),
+            onClick = { _ ->
+                AlertDialog.Builder(requireContext())
+                    .setTitle(R.string.lyrics_timing)
+                    .setSingleChoiceItems(lyricsTimings.map(com.andrerinas.openheadunit.lyrics.LyricsTiming::label).toTypedArray(), lyricsTimings.indexOf(lyricsTiming)) { dialog, which ->
+                        pendingLyricsTimingMs = lyricsTimings[which]
                         checkChanges()
                         dialog.dismiss()
                         updateSettingsList()
