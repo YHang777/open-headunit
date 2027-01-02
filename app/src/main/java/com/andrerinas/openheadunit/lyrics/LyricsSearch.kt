@@ -36,6 +36,8 @@ class LyricsSearch(
         private val exactNames = (guesses.map { it.title } + title).map(::plain).filter { it.isNotEmpty() }.toSet()
         private val spoken = "$title $artist"
         private val rough = ArrayList<Found>()
+        /** Words of a recording some seconds longer or shorter, for when nobody has this very one. */
+        private val near = ArrayList<String>()
         private var failure: Exception? = null
         private var answered = false
 
@@ -44,6 +46,7 @@ class LyricsSearch(
             val known = LinkedHashSet<SongGuess.Query>()
             netEase(known)?.let { return it }
             kugou(known)?.let { return it }
+            near.firstOrNull()?.let { return it }
             // The right song and singer in another length, often a video with an intro: better than nothing.
             for (song in rough.sortedWith(compareBy({ -it.name.length }, { it.off })).take(MOST_WORDS)) {
                 attempt { song.words() }?.let { return "[00:00.00]$UNSURE\n$it" }
@@ -60,8 +63,9 @@ class LyricsSearch(
                 if (asked++ >= MOST_LRCLIB) break
                 val url = LRCLIB + "track_name=" + encode(query.title) + if (query.artist.isNullOrEmpty()) "" else "&artist_name=" + encode(query.artist)
                 val page = attempt { get(url) ?: "[]" } ?: return null
-                val within = if (query.artist == null) STRICT_SECONDS else MATCH_SECONDS
-                closest(page, seconds, within)?.let { return it }
+                val words = attempt { closest(page, seconds, STRICT_SECONDS).orEmpty() } ?: return null
+                if (words.isNotEmpty()) return words
+                if (query.artist != null) closest(page, seconds, MATCH_SECONDS)?.let(near::add)
             }
             return null
         }
@@ -103,7 +107,9 @@ class LyricsSearch(
             // What one source recognises but has no words for is a sure name to ask the next one for.
             known?.addAll(found.filter { it.singer.isNotEmpty() }.sortedByDescending { it.name.length }
                 .map { SongGuess.Query(it.name, it.singer) }.distinct().take(2))
-            val (sure, unsure) = found.partition { it.rank < ROUGH }
+            val (sure, others) = found.partition { it.rank == 0 || it.rank == 2 }
+            val (close, unsure) = others.partition { it.rank < ROUGH }
+            if (sure.isEmpty() && near.isEmpty()) close.minByOrNull { it.off }?.let { song -> attempt { song.words()?.takeIf(::isTimed).orEmpty() }?.ifEmpty { null }?.let(near::add) }
             rough += unsure.sortedBy { it.off }.take(MOST_WORDS).map { Found(it.rank, it.name, it.singer, it.off) { it.words()?.takeIf(::isTimed) } }
             for (song in sure.sortedWith(compareBy({ it.rank }, { -it.name.length }, { it.off })).take(MOST_WORDS)) {
                 attempt { song.words()?.takeIf(::isTimed).orEmpty() }?.ifEmpty { null }?.let { return it }
@@ -161,12 +167,41 @@ class LyricsSearch(
         /** Timed words, and not the note that a piece has none. */
         fun isTimed(words: String) = TIMED.findAll(words).take(4).count() == 4 && "纯音乐，请欣赏" !in words && "没有填词的纯音乐" !in words
 
-        /** The recording closest in length: another length is another recording, with other line times. */
+        /**
+         * The recording closest in length: another length is another recording, with other line times. Of several as
+         * close, the one whose times agree best with the others, as now and then one is seconds off.
+         */
         fun closest(page: String, seconds: Int, within: Double): String? {
             val timed = objects(JSONArray(page)).filter { !it.isNull("syncedLyrics") && isTimed(it.getString("syncedLyrics")) }
             if (seconds <= 0) return timed.firstOrNull()?.getString("syncedLyrics")
-            return timed.minByOrNull { abs(it.optDouble("duration", 0.0) - seconds) }
-                ?.takeIf { abs(it.optDouble("duration", 0.0) - seconds) <= within }?.getString("syncedLyrics")
+            fun off(it: JSONObject) = abs(it.optDouble("duration", 0.0) - seconds)
+            val fitting = timed.filter { off(it) <= within }.sortedBy(::off)
+            val best = off(fitting.firstOrNull() ?: return null)
+            return agreed(fitting.filter { off(it) <= best + SAME_SECONDS }.take(MOST_COMPARED).map { it.getString("syncedLyrics") })
+        }
+
+        private const val SAME_SECONDS = 1.5
+        private const val MOST_COMPARED = 12
+        /** Further apart than this is all the same: wrong. */
+        private const val APART_MS = 3_000.0
+        private val LINE = Regex("(?m)^\\s*\\[(\\d{1,3}):(\\d{1,2}(?:\\.\\d{1,3})?)]\\s*(\\S.*)$")
+
+        private fun times(words: String) = HashMap<String, Double>().apply {
+            for (line in LINE.findAll(words)) {
+                val (minutes, seconds, text) = line.destructured
+                val key = letters(text)
+                if (key.isNotEmpty() && key !in this) put(key, minutes.toInt() * 60_000 + seconds.toDouble() * 1000)
+            }
+        }
+
+        private fun agreed(all: List<String>): String {
+            if (all.size < 3) return all.first()
+            val times = all.map(::times)
+            fun apart(a: Map<String, Double>, b: Map<String, Double>): Double {
+                val off = a.mapNotNull { (line, at) -> b[line]?.let { abs(it - at) } }.sorted()
+                return if (off.size < 4) APART_MS else off[off.size / 2].coerceAtMost(APART_MS)
+            }
+            return all[times.indices.minByOrNull { i -> times.sumOf { apart(times[i], it) } } ?: 0]
         }
 
         /** Whether [name] stands in [text]: Chinese anywhere, other scripts as whole words only. */

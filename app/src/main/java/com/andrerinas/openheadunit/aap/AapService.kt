@@ -824,10 +824,13 @@ class AapService : Service() {
             MediaPlayback.MediaPlaybackStatus.State.PAUSED -> {
                 val leftMs = lastAaMediaMetadata?.durationSeconds?.takeIf { it > 0 }?.let { it * 1000L - lastAaPlaybackPositionMs }
                 if (!unaskedPause.paused(now, commManager.lastAskedMs, leftMs)) return
-                AppLog.i("AapService: the music paused and nothing here asked for it. Bluetooth: ${com.andrerinas.openheadunit.utils.BluetoothLinkMonitor.readOnce(this@AapService)}")
+                AppLog.i("AapService: the music paused and nothing here asked for it. Other sounds on the phone: ${PhoneLink.otherSounds.ifEmpty { "none" }}. Bluetooth: ${com.andrerinas.openheadunit.utils.BluetoothLinkMonitor.readOnce(this@AapService)}")
                 val session = aaPresentationSession
                 serviceScope.launch {
-                    delay(UnaskedPause.WAIT_MS)
+                    delay(unaskedPause.waitMs)
+                    // A spoken direction or a message is to be heard out. Music that it stopped mostly goes on by itself.
+                    var looks = 0
+                    while (PhoneLink.otherSounds.isNotEmpty() && looks++ < 60) delay(500)
                     if (isDestroying || aaPresentationSession !== session) return@launch
                     val mode = (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).mode
                     val busy = mode != android.media.AudioManager.MODE_NORMAL || commManager.isAssistantActive

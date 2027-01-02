@@ -1,5 +1,6 @@
 package com.andrerinas.openheadunit.aap
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,5 +53,16 @@ class UnaskedPauseTest {
         var now = 0L; var undone = 0
         repeat(20) { pause.playing(now); now += 4_000; if (pause.paused(now, -1, null)) { now += wait; if (pause.due(now, -1, false)) undone++ } }
         assertTrue("$undone", undone in 1..UnaskedPause.MOST)
+    }
+
+    @Test fun `a pause at once after the start is tried once more, later`() {
+        pause.playing(1_000); assertTrue(pause.paused(60_000, 0, null)); assertTrue(pause.due(60_000 + wait, 0, false))
+        pause.playing(61_200)
+        assertTrue(pause.paused(61_800, 0, null))
+        assertEquals(UnaskedPause.SETTLE_MS, pause.waitMs)
+        assertFalse(pause.due(61_800 + wait, 0, false))
+        assertTrue(pause.due(63_800, 0, false))
+        pause.playing(64_200); assertFalse("then it is meant", pause.paused(64_800, 0, null))
+        pause.playing(90_000); assertTrue(pause.paused(120_000, 0, null)); assertEquals(wait, pause.waitMs)
     }
 }

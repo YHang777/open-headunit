@@ -18,7 +18,7 @@ music features for slow headunits on wireless Android Auto.
   | Note, bottom right | Hide or show the lyrics; in full screen, change their size | Change their size |
   | Star, bottom left | Change the animation | |
   | Corners | Full screen on or off | |
-  | Arrows, bottom left in full screen | Lyrics later («) or earlier (») by a quarter of a second; kept for every song | |
+  | Arrows, bottom left in full screen | Lyrics later («) or earlier (») by a quarter of a second; kept for this song, and the last songs set this way tell where new ones start | |
 
 - **Full-screen lyrics** with previous, play/pause and next. A tap elsewhere or Back leaves. **It covers the map, so use it when parked or leave it to a passenger.**
 - **Styles for the full screen:** Poster, Glass, Aurora, Cinema, Sunlight, Floating, Rain, Big words, 3D album, Record and 3D crawl. The first eight are made out of the song's own picture. In Big words the largest word is a window onto it.
@@ -59,13 +59,16 @@ artist. Some songs have none. *Timing may be off* means that only a recording of
 - The first time, it asks whether you see the Android Auto screen. If the picture is black, tap *Switch renderer*.
 - A resolution above that of the screen only costs power.
 - Turn **Lyrics** off for a moment to see whether they are the cause.
-- Check that the phone has Headunit Link 1.6 or newer.
+- Check that the phone has Headunit Link 1.7 or newer.
 - The lightest styles are Off, Glass, 3D album and 3D crawl. The others keep moving and cost a little more.
 
 ## Problems
 
+- **Lyrics run early or late, by another amount in each song:** Android Auto tells the song's position in whole seconds only.
+  Headunit Link 1.7 tells it exactly, once you tap **Allow** under *Lyrics in time with the song* in that app. What is then
+  left is mostly the delay of the car's Bluetooth, the same for every song: set it once with the arrows.
 - **Music pauses by itself**, for example when the phone's screen goes on or off: some units' Bluetooth player does that.
-  **Keep music playing** (on by default) starts it again after two seconds, unless someone touched the unit. To pause on
+  **Keep music playing** (on by default) starts it again after about a second, unless someone touched the unit. To pause on
   the phone itself, pause a second time when the music comes back.
 - With **Audio Sink** off, the phone plays the music, usually over the unit's Bluetooth. **Media audio** must then be on in
   the phone's Bluetooth settings, and Music Buffer has no effect.

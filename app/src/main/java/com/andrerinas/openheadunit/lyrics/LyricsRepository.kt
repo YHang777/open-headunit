@@ -46,6 +46,8 @@ object LyricsRepository {
             throw e // Skipped: nothing is known about it.
         } catch (e: Exception) {
             store(context).miss(track)
+            // Not kept as found, so that it is asked for again.
+            store(context).old(track)?.let { Lyrics.parse(it) }?.let { return@runInterruptible simplified.convert(it) }
             throw e
         }
         if (saved == null) keep(context, track, words)

@@ -196,4 +196,64 @@ class LyricsTest {
         now.clear()
         assertNull(now.track.value)
     }
+
+    private fun heard(title: String, seconds: Int = 200) =
+        com.andrerinas.openheadunit.aap.protocol.proto.MediaPlayback.MediaMetaData.newBuilder().setSong(title).setArtist("x").setDurationSeconds(seconds).build()
+    private fun told(seconds: Int) = com.andrerinas.openheadunit.aap.protocol.proto.MediaPlayback.MediaPlaybackStatus.newBuilder()
+        .setState(com.andrerinas.openheadunit.aap.protocol.proto.MediaPlayback.MediaPlaybackStatus.State.PLAYING).setPlaybackSeconds(seconds).build()
+
+    @Test fun `the exact position goes before whole seconds, for its own song and while it is fresh`() {
+        val now = NowPlaying()
+        now.metadata(heard("A"), 0)
+        now.playback(told(10), 1_000)
+        now.exact("A", 200, 10_930, 1_000, true, 1_040)
+        assertEquals(10_970, now.positionMs(1_040))
+        now.playback(told(10), 1_050); now.playback(told(11), 2_050)
+        assertEquals(12_930, now.positionMs(3_000))
+        now.exact("A", 200, 12_500, 3_000, false, 3_000)
+        assertEquals("paused", 12_500, now.positionMs(9_000))
+        now.exact("B", 180, 700, 9_500, true, 9_500)
+        now.metadata(heard("B", 180), 10_000)
+        assertEquals("told before the song's name came", 1_200, now.positionMs(10_000))
+        now.playback(told(40), 40_000)
+        assertTrue("silent for long", now.positionMs(40_000) in 40_000..41_000)
+    }
+
+    @Test fun `after a pause the song waits for its sound over bluetooth`() {
+        val now = NowPlaying()
+        now.metadata(heard("A"), 0)
+        now.exact("A", 200, 50_000, 1_000, true, 1_000, lag = 700, from = 50_000)
+        assertEquals(50_000, now.positionMs(1_500))
+        assertEquals(51_300, now.positionMs(3_000))
+        now.soundHere = true
+        assertEquals(52_000, now.positionMs(3_000))
+        now.soundHere = false
+        now.exact("A", 200, 51_900, 3_600, false, 3_600, lag = 0, from = 51_900)
+        assertEquals(51_900, now.positionMs(9_000))
+    }
+
+    @Test fun `a late message does not make the phone's clock late`() {
+        val clock = PhoneClock()
+        assertEquals(5_300, clock.here(1_000, 5_300))
+        assertEquals(10_010, clock.here(6_000, 10_010))
+        assertEquals("one second late", 15_010, clock.here(11_000, 16_010))
+        assertEquals(1_004_010, clock.here(1_000_000, 1_004_900))
+    }
+
+    @Test fun `a song keeps its own timing and the others get the usual one`() {
+        var all = LyricsTiming.withSong("", "A", "x", 500)
+        assertEquals(500, LyricsTiming.usual(all))
+        all = LyricsTiming.withSong(all, "B", "x", 3000)
+        all = LyricsTiming.withSong(all, "C", "x", 250)
+        assertEquals("one odd song does not count", 500, LyricsTiming.usual(all))
+        assertEquals(3000, LyricsTiming.ofSong(all, "B", "x"))
+        assertNull(LyricsTiming.ofSong(all, "D", "x"))
+        assertEquals(-250, LyricsTiming.ofSong(LyricsTiming.withSong(all, "A", "x", -250), "A", "x"))
+    }
+
+    @Test fun `words saved by an older version are only for when there is no internet`() = withStore { store ->
+        val track = NowPlaying.Track("Song", "Singer", 200)
+        store.save(track, "new")
+        assertNull(store.old(track)); assertEquals("new", store.load(track))
+    }
 }

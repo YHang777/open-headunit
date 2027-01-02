@@ -1484,8 +1484,13 @@ class Settings(private val context: Context) {
 
     /** See LyricsTiming. */
     var lyricsTimingMs: Int
-        get() = com.andrerinas.openheadunit.lyrics.LyricsTiming.of(prefs.getInt("lyrics-timing-ms", 0))
-        set(value) { prefs.edit().putInt("lyrics-timing-ms", com.andrerinas.openheadunit.lyrics.LyricsTiming.of(value)).apply() }
+        get() = com.andrerinas.openheadunit.lyrics.LyricsTiming.of(prefs.getInt("lyrics-timing-2-ms", 0)) // The one before made up for a position that was not exact.
+        set(value) { prefs.edit().putInt("lyrics-timing-2-ms", com.andrerinas.openheadunit.lyrics.LyricsTiming.of(value)).apply() }
+
+    /** What was set for single songs. */
+    var lyricsSongTimings: String
+        get() = prefs.getString("lyrics-song-timings", "").orEmpty()
+        set(value) { prefs.edit().putString("lyrics-song-timings", value).apply() }
 
     /** See LyricsSize. */
     var lyricsSize: Int

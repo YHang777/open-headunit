@@ -10,8 +10,13 @@ import kotlin.math.abs
  */
 class LyricsStore(private val dir: File, private val maxSongs: Int = 3000, private val maxMissed: Int = 500) {
 
-    @Synchronized fun load(track: NowPlaying.Track): String? {
-        val file = file(track, SONG)
+    @Synchronized fun load(track: NowPlaying.Track): String? = load(track, SONG)
+
+    /** Words picked before musicbuffer14, which could belong to a recording of another length. Only without internet. */
+    @Synchronized fun old(track: NowPlaying.Track): String? = load(track, OLD)
+
+    private fun load(track: NowPlaying.Track, kind: String): String? {
+        val file = file(track, kind)
         val (saved, words) = read(file) ?: return null
         // Another recording of the same song has other line times.
         if (saved.durationSeconds > 0 && track.durationSeconds > 0 &&
@@ -22,6 +27,7 @@ class LyricsStore(private val dir: File, private val maxSongs: Int = 3000, priva
 
     @Synchronized fun save(track: NowPlaying.Track, words: String) {
         write(file(track, SONG), track, words, maxSongs)
+        file(track, OLD).delete()
         forgetMissed(track)
     }
 
@@ -68,7 +74,8 @@ class LyricsStore(private val dir: File, private val maxSongs: Int = 3000, priva
     private fun oneLine(text: String) = text.replace('\n', ' ').replace('\r', ' ')
 
     private companion object {
-        const val SONG = ".lrc"
+        const val SONG = ".lrc2"
+        const val OLD = ".lrc"
         const val MISSED = ".missed"
     }
 }

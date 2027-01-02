@@ -384,6 +384,44 @@ class LyricsFlowTest {
         assertTrue("${late.height} ${star.top} lp=${(star.layoutParams as android.view.ViewGroup.MarginLayoutParams).topMargin} asked=${star.isLayoutRequested} ${late.isLayoutRequested} ${within.isLayoutRequested} ${within.rootView.isLayoutRequested}", late.height > 0 && star.top > late.height / 2 && star.bottom <= late.height)
     }
 
+    @Test fun `the whole screen has its background ready before it is opened, and does not make it again`() {
+        settings.lyricsAnimation = LyricsAnimation.POSTER.ordinal
+        song("A")
+        play(0, 9)
+        val scene = all().filterIsInstance<SceneView>().single()
+        assertTrue(soon { scene.ready })
+        repeat(30) { Thread.sleep(50); pass(50) } // The one without a name, from before the song, comes first.
+        assertTrue("made while only the card shows", scene.ready)
+        val picture = ((scene.getChildAt(0) as android.widget.ImageView).drawable as android.graphics.drawable.BitmapDrawable).bitmap
+        press(R.string.lyrics_full)
+        assertTrue(scene.isShown && scene.ready)
+        assertEquals("A2", line())
+        pass(4_000)
+        assertTrue(picture === ((scene.getChildAt(0) as android.widget.ImageView).drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+    }
+
+    @Test fun `of several entries the one that agrees with the others is taken`() {
+        fun entry(shift: Int, seconds: Int) = org.json.JSONObject().put("duration", seconds)
+            .put("syncedLyrics", (1..8).joinToString("\n") { "[00:%02d.00]line number $it".format(it * 5 + shift) })
+        val page = org.json.JSONArray(listOf(entry(-3, 200), entry(0, 201), entry(0, 200), entry(0, 199), entry(9, 207))).toString()
+        assertTrue(LyricsSearch.closest(page, 200, 2.0)!!.startsWith("[00:05.00]"))
+        assertNull(LyricsSearch.closest(page, 215, 2.0))
+    }
+
+    @Test fun `this very recording goes before a longer one of another site`() {
+        val lines = (1..5).joinToString("\n") { "[00:0$it.00]word $it" }
+        val search = LyricsSearch({ it }, { it.toByteArray() }) { url ->
+            when {
+                "lrclib" in url -> org.json.JSONArray(listOf(org.json.JSONObject().put("duration", 206).put("syncedLyrics", "$lines\n[00:09.00]longer"))).toString()
+                "search/get" in url -> """{"result":{"songs":[{"id":1,"name":"Song","duration":${if ("none" in url) 150_000 else 200_000},"artists":[{"name":"Singer"}]}]}}"""
+                "song/lyric" in url -> org.json.JSONObject().put("lrc", org.json.JSONObject().put("lyric", "$lines\n[00:09.00]exact")).toString()
+                else -> "{}"
+            }
+        }
+        assertTrue(search.find(NowPlaying.Track("Song", "Singer", 200))!!.endsWith("exact"))
+        assertTrue("still better than nothing", search.find(NowPlaying.Track("Song none", "Singer", 200))!!.endsWith("longer"))
+    }
+
     @Test fun `the map counts as hidden only while the lyrics are over all of it`() {
         settings.lyricsAnimation = LyricsAnimation.OFF.ordinal
         val told = mutableListOf<Boolean>()

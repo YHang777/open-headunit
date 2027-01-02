@@ -45,6 +45,10 @@ object PhoneLink {
     val connected = _connected.asStateFlow()
     @Volatile private var socket: Socket? = null
     private val ids = AtomicInteger()
+    /** Sounds on the phone other than music: a spoken direction, a notification, a call. */
+    @Volatile var otherSounds: List<String> = emptyList()
+        private set
+    private var saidAccess: Boolean? = null
     private val waiting = ConcurrentHashMap<Int, ArrayBlockingQueue<JSONObject>>()
 
     /** Keeps the link up until cancelled. */
@@ -63,6 +67,7 @@ object PhoneLink {
     private suspend fun session(route: Route): Boolean = coroutineScope {
         var answered = false
         val link = Socket()
+        val clock = com.andrerinas.openheadunit.lyrics.PhoneClock()
         // Closing is what ends a blocked connect or read.
         val closer = launch(start = CoroutineStart.UNDISPATCHED) {
             try { awaitCancellation() } finally { try { link.close() } catch (_: IOException) { } }
@@ -80,7 +85,7 @@ object PhoneLink {
                 while (true) {
                     val line = lines.readLine() ?: break
                     ensureActive()
-                    receive(JSONObject(line), link)
+                    receive(JSONObject(line), link, clock)
                     answered = true
                 }
             } catch (e: IOException) {
@@ -94,6 +99,8 @@ object PhoneLink {
                     AppLog.i("Phone link: closed")
                     socket = null
                     _connected.value = false
+                    otherSounds = emptyList()
+                    saidAccess = null
                     PhoneBattery.clear()
                 }
             }
@@ -102,7 +109,8 @@ object PhoneLink {
         answered
     }
 
-    private fun receive(message: JSONObject, link: Socket) {
+    private fun receive(message: JSONObject, link: Socket, clock: com.andrerinas.openheadunit.lyrics.PhoneClock) {
+        message.optJSONObject("music")?.let { music(it, clock) }
         if (message.has("battery")) {
             val level = message.getInt("battery")
             if (PhoneBattery.level.value != level) AppLog.i("Phone battery: $level%")
@@ -114,6 +122,22 @@ object PhoneLink {
             }
         }
         if (message.has("id")) waiting[message.getInt("id")]?.offer(message)
+    }
+
+    private fun music(music: JSONObject, clock: com.andrerinas.openheadunit.lyrics.PhoneClock) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        music.optJSONArray("sounds")?.let { all ->
+            val sounds = (0 until all.length()).map(all::optString)
+            if (sounds != otherSounds) AppLog.i("Phone link: other sounds on the phone: ${sounds.ifEmpty { "none" }}")
+            otherSounds = sounds
+        }
+        val access = music.optBoolean("access")
+        if (access != saidAccess) AppLog.i("Phone link: exact song position: ${if (access) "yes" else "no, the phone app is not allowed to see it"}")
+        saidAccess = access
+        val at = clock.here(music.optLong("at"), now)
+        if (!music.has("ms")) return
+        NowPlaying.current.exact(music.optString("title"), music.optInt("seconds"), music.optLong("ms"), at, music.optBoolean("playing"), now,
+            music.optLong("lag"), music.optLong("from"))
     }
 
     /** The phone app is from before 1.6 and cannot search. */

@@ -61,15 +61,17 @@ class FullLyrics(context: Context) : FrameLayout(context) {
 
     fun setCover(cover: Bitmap, blur: Bitmap?) { stage.setCover(cover); coverBlur = blur; showBackdrop() }
 
+    fun setBlur(blur: Bitmap?) { coverBlur = blur; showBackdrop() }
+
     fun setBack(how: LyricsAnimation, back: SceneArt.Back) { stage.setBack(how, back); showBackdrop() }
 
     private fun showBackdrop() {
-        if (style.scene) {
+        if (style.scene && stage.solid) {
             backdrop.setImageDrawable(null)
-            if (stage.solid) @Suppress("DEPRECATION") setBackgroundDrawable(null) else setBackgroundColor(DARK)
+            @Suppress("DEPRECATION") setBackgroundDrawable(null)
             return
         }
-        val picture = (if (style.cover) coverBlur else null) ?: screenBlur
+        val picture = if (style.scene) coverBlur else (if (style.cover) coverBlur else null) ?: screenBlur
         backdrop.setImageDrawable(picture?.let { BitmapDrawable(resources, it).apply { isFilterBitmap = true } })
         // One layer over the screen is enough, as each is drawn again with every frame of the map.
         if (picture == null) setBackgroundColor(DARK) else @Suppress("DEPRECATION") setBackgroundDrawable(null)

@@ -33,6 +33,9 @@ class SceneView(context: Context) : FrameLayout(context) {
     private var place: Place? = null
     private var art: SceneArt? = null
     private var shown = "" to ""
+    private var later = ""
+    /** The line changed while nobody could see it, and is drawn once it can be seen. */
+    private var missed = false
     internal val line get() = shown.first
     /** The line after the one shown, drawn ahead so that it comes on time. */
     private var ahead: Pair<Any, SceneArt.Words>? = null
@@ -166,6 +169,8 @@ class SceneView(context: Context) : FrameLayout(context) {
 
     fun show(line: String, after: String, later: String) {
         val next = line to after
+        this.later = later
+        if (!isShown) { if (next != shown) { shown = next; missed = true }; return }
         if (next != shown) { shown = next; draw(line, after, moved = true) }
         val how = place ?: return
         if (after.isEmpty()) return
@@ -177,6 +182,7 @@ class SceneView(context: Context) : FrameLayout(context) {
     private fun draw(line: String, after: String, moved: Boolean) {
         val how = place ?: return
         val with = art ?: return
+        if (!isShown) { missed = true; return }
         val ask = ++asked
         ahead?.takeIf { it.first == Triple(how, line, after) }?.let { return swap(it.second, moved) }
         worker.execute {
@@ -307,7 +313,16 @@ class SceneView(context: Context) : FrameLayout(context) {
     }
 
     /** Goes on where it stopped when the whole screen is opened again. */
-    override fun onVisibilityChanged(changed: View, visibility: Int) { super.onVisibilityChanged(changed, visibility); if (visibility == VISIBLE) start() }
+    override fun onVisibilityChanged(changed: View, visibility: Int) { super.onVisibilityChanged(changed, visibility); if (visibility == VISIBLE) { catchUp(); start() } }
+
+    private fun catchUp() {
+        if (!missed || !isShown) return
+        missed = false
+        listOf(old, now).forEach { it.animate().cancel(); it.setImageDrawable(null) }
+        key.set(null)
+        draw(shown.first, shown.second, moved = false)
+        show(shown.first, shown.second, later)
+    }
 
     internal val moves get() = steppedAt
 

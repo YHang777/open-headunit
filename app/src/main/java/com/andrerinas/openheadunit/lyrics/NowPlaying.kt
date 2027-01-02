@@ -54,7 +54,7 @@ class NowPlaying {
         if (status.hasState()) playing = status.state == MediaPlayback.MediaPlaybackStatus.State.PLAYING
         // Right after a skip, a report can still be about the song before: far into one that just began.
         val late = skippedAt?.let { nowMs - it < SKIP_MS && status.playbackSeconds * 1000L > nowMs - it + SKIP_MS } == true
-        if (status.hasPlaybackSeconds() && !late) {
+        if (status.hasPlaybackSeconds() && !late && exactMs(nowMs) == null) {
             val reported = status.playbackSeconds.toLong() * 1000
             val behind = position - (reported + 999)
             // Where inside the second it really is stays unknown, so the middle errs least.
@@ -75,15 +75,49 @@ class NowPlaying {
         baseAt = nowMs
     }
 
+    private class Exact(val title: String, val seconds: Int, val ms: Long, val at: Long, val playing: Boolean, val toldAt: Long, val lag: Long, val from: Long)
+    private var exact: Exact? = null
+    /** Whether this unit plays the sound itself. What waits to be played is then measured here, see [MusicDelay]. */
+    @Volatile var soundHere = false
+
+    /**
+     * The position to the millisecond, from the Headunit Link app. It was [ms] at [at], in this unit's time. Android Auto
+     * tells only whole seconds, always at the same moment of the second, so each song could be off by another part of one.
+     * The sound over Bluetooth comes [lag] after that, but the song was never before [from], where it started to play.
+     */
+    @Synchronized fun exact(title: String, seconds: Int, ms: Long, at: Long, playing: Boolean, nowMs: Long, lag: Long = 0, from: Long = 0) {
+        exact = Exact(title.trim(), seconds, ms, at, playing, nowMs, lag, from)
+        val right = exactMs(nowMs) ?: return
+        baseMs = right
+        baseAt = nowMs
+        doubt = null
+    }
+
+    /** Null without the app, when it has gone silent, or while it speaks of another song. */
+    private fun exactMs(nowMs: Long): Long? {
+        val it = exact ?: return null
+        val track = _track.value ?: return null
+        if (nowMs - it.toldAt > SILENT_MS) return null
+        if (it.title != track.title && (it.seconds <= 0 || abs(it.seconds - track.durationSeconds) > 1)) return null
+        if (!it.playing) return it.ms
+        val counted = it.ms + (nowMs - it.at).coerceAtLeast(0)
+        return if (soundHere || it.lag <= 0) counted else maxOf(counted - it.lag, minOf(it.from, counted))
+    }
+
+    val isExact: Boolean
+        @Synchronized get() = exactMs(android.os.SystemClock.elapsedRealtime()) != null
+
     private class Doubt(val offset: Long, val at: Long)
     /** A report that would move the song back, waiting for others to say the same. */
     private var doubt: Doubt? = null
 
-    @Synchronized fun positionMs(nowMs: Long): Long = if (playing) baseMs + (nowMs - baseAt).coerceAtLeast(0) else baseMs
+    @Synchronized fun positionMs(nowMs: Long): Long = exactMs(nowMs) ?: if (playing) baseMs + (nowMs - baseAt).coerceAtLeast(0) else baseMs
 
-    @Synchronized fun clear() { _track.value = null; _art.value = null; baseMs = 0; playing = false; skippedAt = null; doubt = null }
+    @Synchronized fun clear() { _track.value = null; _art.value = null; baseMs = 0; playing = false; skippedAt = null; doubt = null; exact = null }
 
     companion object {
+        /** The phone repeats itself every five seconds. */
+        private const val SILENT_MS = 16_000L
         private const val JITTER_MS = 250L
         private const val SKIP_MS = 2_000L
         /** Further back than any report is late: a seek, or the song from its start. */
